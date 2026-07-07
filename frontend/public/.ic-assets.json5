@@ -1,0 +1,18 @@
+[
+  {
+    "match": "**/*",
+    "headers": {
+      "Cache-Control": "max-age=0"
+    }
+  },
+  {
+    "match": "/index.html",
+    "headers": {
+      "Cache-Control": "no-cache"
+    }
+  },
+  {
+    "match": "**",
+    "allow_raw_access": false
+  }
+]

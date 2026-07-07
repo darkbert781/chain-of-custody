@@ -1,0 +1,62 @@
+flowchart LR
+    %% External Entities
+    User((User / Investigator))
+    Auditor((Auditor))
+
+    %% Data Stores (Canister State)
+    subgraph Storage ["Stable Storage"]
+        EvDB[("EvidenceMetadata\n& evidenceFiles")]
+        CustDB[("CustodyRecord\nChain")]
+        LogDB[("Audit Event\nLogs")]
+    end
+
+    %% 1. Ingestion Process
+    subgraph P1 ["1. Ingestion"]
+        direction TB
+        Submit["Submit Evidence"]
+        HashCompute["Compute SHA-256"]
+        Submit --> HashCompute
+    end
+
+    %% 2. Custody Transfer Process
+    subgraph P2 ["2. Custody Transfer"]
+        direction TB
+        ReqTrans["Request Transfer"]
+        ChainHash["Compute Chained Hash\n(Prev + Details)"]
+        ReqTrans --> ChainHash
+    end
+
+    %% 3. Integrity Verification Process
+    subgraph P3 ["3. Integrity Verification"]
+        direction TB
+        ReqVerify["Request Verification"]
+        Rehash["Re-compute SHA-256\n& Compare"]
+        ReqVerify --> Rehash
+    end
+
+    %% Data Flows
+    %% Ingestion Flow
+    User -- "1. Raw Blob +\nMetadata" --> P1
+    P1 -- "Stores Blob & Hash" --> EvDB
+    P1 -.->|"Trigger Log"| LogDB
+
+    %% Transfer Flow
+    User -- "2. Transfer Details" --> P2
+    P2 -- "Reads Prev Hash" --> CustDB
+    P2 -- "Appends New Record" --> CustDB
+    P2 -.->|"Trigger Log"| LogDB
+
+    %% Verification Flow
+    Auditor -- "3. Verify ID" --> P3
+    P3 -- "Retrieves Blob & Hash" --> EvDB
+    P3 -- "Returns Valid/Invalid" --> Auditor
+    P3 -.->|"Trigger Log"| LogDB
+
+    %% Styling
+    classDef process fill:#f3f4f6,stroke:#4b5563,stroke-width:2px;
+    classDef storage fill:#fef3c7,stroke:#d97706,stroke-width:2px;
+    classDef entity fill:#e0e7ff,stroke:#4f46e5,stroke-width:2px;
+
+    class P1,P2,P3 process;
+    class EvDB,CustDB,LogDB storage;
+    class User,Auditor entity;

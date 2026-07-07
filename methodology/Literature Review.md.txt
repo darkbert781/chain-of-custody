@@ -1,0 +1,53 @@
+THE LITERATURE RIVIEW
+1. What is Blockchain Technology?
+Blockchain technology is a decentralized, immutable ledger that facilitates asset tracking and transaction recording within a network[1]. It consists of a continuous chain of data packets called blocks, where each block contains a set of transactions and a timestamp[1]. Every block is typographically linked to its parent through a unique hash value, making the recorded data virtually immutable. To maintain the integrity of the network, participants use consensus mechanisms, such as Proof-of-Work or Proof-of-Stake , to validate and synchronize data[2]. Modern systems often incorporate smart contracts, which are self-executing programs that automate transaction rules and logic[3]. Security is fundamentally ensured through the use of public and private cryptographic keys for authentication and non-repudiation[4]. Blockchain models are typically categorized into three types: public (open to all), private (restricted), or consortium (managed by a group). Essentially[3], this technology serves as a "de-trusting" mechanism where mathematical algorithms replace the need for central intermediaries[2].[1.1]
+
+2. Application of Blockchain in Preserving Digital Evidence
+Discuss the various forms of blockchain and their application in relation to the preservation of digital evidence; Etherium,bitcoin, ICP, etc. Discuss who used it, what challenges did they face? Why did you chose the form you are using and what advantge does it have over others?
+Blockchain is applied in digital forensics to solve critical issues regarding the integrity and authenticity of evidence[5]. By logging every action—from collection and transfer to analysis—it creates a transparent audit trail necessary for legal admissibility[5]. Specialized frameworks like B-CoC utilize private blockchains to store evidence metadata while original large-scale files are kept in secure off-chain storage[2]. Storing the cryptographic hash of the evidence on the blockchain ensures that any modification to the original file is immediately detectable[6]. Smart contracts are leveraged to automate the registration of evidence and enforce access control permissions[7]. Role-based access control ensures that only authorized investigators can interact with evidentiary data[8]. Blockchain-based smart locks can also be integrated to secure physical evidence containers using digital cryptographic keys[9]. Furthermore, the technology facilitates cross-border investigations by providing a synchronized, tamper-proof record shared among different jurisdictions. Ultimately, these systems bolster judicial confidence by providing courts with a definitive, verifiable account of evidence provenance[5].
+3. Current Forms of Preserving Digital Evidence Globally, Regionally, and Locally.
+Globally.
+Global preservation of digital evidence is primarily guided by international standards, most notably ISO/IEC 27037:2012, which establishes frameworks for identification and collection[10]. Standard practices involve using forensic imaging tools to create bit-by-bit "raw" or "dd" copies of storage media to ensure the original data remains untouched[11]. Integrity is verified through cryptographic hashing algorithms like SHA-256 to create unique digital fingerprints for every file[12]. Increasingly, global practitioners are exploring infrastructure-driven approaches that utilize decentralized storage to prevent single points of failure[13].
+Regionally.
+Regional preservation methods are shaped by specific legal frameworks and multinational collaborative projects[13]. In Latin America, Brazilian Law No. 13,964 (the "Anti-Crime Package") provides detailed requirements for documentation and tracking steps in the chain of custody[14]. Similarly, the Public Prosecutor’s Office of Argentina mandates standardized procedures and manual forms for federal proceedings[15]. Regional legal requirements, such as the EU GDPR, also dictate how personal data must be handled during forensic investigations[13].
+Locally (Zambia).
+In the local context of Zambia, particularly within the  Small-scale Mining sector, digital evidence preservation faces severe practical hurdles[16]. While the government uses certification schemes like the International Conference on the Great Lakes Region (ICGLR) mechanism, ground-level operators often rely on manual record-keeping in notebooks[16]. Approximately 90.9% of local ASM operators suffer from infrastructural deficits, lacking the reliable electricity and internet access required for digital preservation. Consequently, local evidence handling remains largely reliant on traditional paper trails and manual oversight[16].[2.1]
+
+4. What is Chain of Custody?
+The chain of custody (CoC) is the chronological documentation of the sequence of control, transfer, analysis, and disposition of physical or digital evidence[17]. It establishes a clear and auditable trail from the moment evidence is collected at a crime scene until its final presentation in court[18]. A robust CoC must satisfy five core requirements: integrity, traceability, authentication, verifiability, and tamper-evidence[13]. In forensics, this process is often summarized by the 5WH framework, answering "Who" handled the evidence, "What" was handled, and "When," "Where," "Why," and "How" it occurred[19]. Maintaining a precise CoC is essential to prevent unauthorized access, tampering, or loss of assets. Documentation affirms the authenticity of evidence, supporting an investigator's testimony during legal proceedings[20]. Ultimately, any undocumented gaps or inconsistencies in the CoC can lead to the court rejecting the evidence entirely[21].
+5. How is Chain of Custody Currently Done?
+Currently, the chain of custody is primarily maintained using manual paper-based logs where investigators sign for each physical handover[22]. Investigators fill out application forms to record case details, evidence descriptions, and reasons for transfer[22]. In digital investigations, many agencies still rely on centralized SQL database systems or local servers to track forensic records[23]. Some organizations use digital spreadsheets to manage logs, though these remain vulnerable to unauthorized editing and human error[24]. Physical evidence is typically placed in sealed evidence bags and stored in secure rooms [22]. The process relies heavily on manual oversight and physical signatures to meet the legal criteria for admissibility.[22]
+
+
+Our Proposed System
+
+blockchain-based chain of custody (CoC) system tailored for Zambia’s forensic and judicial processes. It highlights the weaknesses of traditional CoC methods—paper-based logs and centralized databases—which are prone to tampering, insider threats, human error, and inefficiency. These shortcomings undermine the reliability of evidence in court and erode public trust.
+The project introduces the Internet Computer Protocol (ICP) as a novel blockchain platform to address these challenges. ICP’s features—immutability, scalability, hybrid storage, smart contracts (canisters), and reverse-gas architecture—make it suitable for forensic applications. Unlike Ethereum, ICP reduces reliance on miners, lowers costs, and integrates directly with web browsers, improving usability for police, forensic labs, and courts.
+
+
+
+
+
+
+
+
+
+
+
+
+
+References
+Ahmad, L., Khanji, S., Iqbal, F. and Kamoun, F. (2020) 'Blockchain-based chain of custody: Towards real-time tamper-proof evidence management', Proceedings of ACM ARES 2020 conference.
+Al-Khateeb, H., Epiphaniou, G. and Daly, H. (2019) 'Blockchain for modern digital forensics: The chain-of-custody as a distributed ledger', Advanced Sciences and Technologies for Security Applications, pp. 149–168.
+Batista, D. et al. (2023) 'Exploring Blockchain Technology for Chain of Custody Control in Physical Evidence: A Systematic Literature Review', Journal of Risk and Financial Management, 16(8), p. 360.
+Bonomi, S., Casini, M. and Ciccotelli, C. (2020) 'B-CoC: A blockchain-based chain of custody for evidences management in digital forensics', OpenAccess Series in Informatics, 71.
+Hanif, N. (2025) 'Blockchain-Based Chain of Custody in Digital Forensics: Ensuring Integrity and Legal Admissibility of Evidence', Forensics & Security Journal, 1(1).
+ISO/IEC (2012) ISO/IEC 27037:2012 Information technology — Security techniques — Guidelines for identification, collection, acquisition and preservation of digital evidence.
+Lone, A. H. and Mir, R. N. (2019) 'Forensic-chain: Blockchain based digital forensics chain of custody with PoC in Hyperledger Composer', Digital Investigation, 28, pp. 44–55.
+Lusetti, M., Salsi, L. and Dallatana, A. (2020) 'A blockchain based solution for the custody of digital files in forensic medicine', Forensic Science International: Digital Investigation, 35.
+Owuor, D., Taylor, T. K., Simushi, S. and Mutondo, M. (2025) 'Blockchain-driven sustainable business model for artisanal and small-scale mining operators in Zambia', Digital Business, 5, 100153.
+Patil, H., Kohli, R. K., Puri, S. and Puri, P. (2024) 'Potential applicability of blockchain technology in the maintenance of chain of custody in forensic casework', Egyptian Journal of Forensic Sciences, 14(12).
+Prayudi, Y. and Sn, A. (2015) 'Digital chain of custody: State of the art', International Journal of Computer Applications, 114(5).
+Vishnu, D. (2026) 'Blockchain-Based Evidence Chain of Custody in Digital Forensics', MSW Management, 36(1), pp. 1163–1176.
+Yaga, D., Mell, P., Roby, N. and Scarfone, K. (2018) 'NISTIR 8202: Blockchain Technology Overview', National Institute of Standards and Technology.
+

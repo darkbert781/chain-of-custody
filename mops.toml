@@ -1,0 +1,25 @@
+[package]
+name = "chain-of-custody-backend"
+version = "0.1.0"
+description = "Motoko backend for blockchain-based chain of custody system"
+
+[dependencies]
+core = "2.5.0"
+sha2 = "0.1.9"
+map = "9.0.1"
+base = "0.10.1"
+
+[toolchain]
+moc = "1.9.0"
+
+[moc]
+args = ["--default-persistent-actors"]
+
+[canisters.evidence]
+main = "canisters/evidence/src/main.mo"
+
+[canisters.audit]
+main = "canisters/audit/src/main.mo"
+
+[canisters.dashboard]
+main = "canisters/dashboard/src/main.mo"

@@ -1,0 +1,47 @@
+block-beta
+  columns 3
+  
+  %% FRONTEND SECTION
+  block:Frontend:3
+    columns 3
+    FrontendTitle["FRONTEND (React SPA)"]
+    space
+    space
+    
+    State["State Management\n(Zustand)"]
+    API["API Integration\n(actors.ts & @dfinity/agent)"]
+    Auth["Authentication\n(internetIdentity.ts)"]
+  end
+  
+  space:3
+  
+  %% BACKEND SECTION
+  block:Backend:3
+    columns 3
+    BackendTitle["BACKEND (ICP Canisters)"]
+    space
+    space
+    
+    block:EvCan
+      EvTitle["Evidence Canister\n(Central Hub)"]
+      EvLogic["Exposed Methods:\n- User Management\n- Evidence Ingestion\n- Custody Transfer\n- Integrity Verif.\n- Download Tokens"]
+    end
+    
+    block:AuCan
+      AuTitle["Audit Canister\n(Immutable Ledger)"]
+      AuLogic["Append-only logging mechanism"]
+    end
+    
+    block:DbCan
+      DbTitle["Dashboard Canister\n(Proxy)"]
+      DbLogic["Fetches aggregated statistics"]
+    end
+  end
+
+  %% Links (Block diagram links must be defined outside blocks)
+  Frontend --> EvCan
+  Frontend --> AuCan
+  Frontend --> DbCan
+  
+  EvCan --> AuCan
+  DbCan --> EvCan

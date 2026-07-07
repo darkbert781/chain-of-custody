@@ -1,0 +1,83 @@
+flowchart TD
+    %% Define Roles
+    Inv((Investigator))
+    Aud((Auditor))
+    Adm((Admin))
+    Viw((Viewer))
+
+    %% Authentication Layer
+    subgraph AuthLayer ["Authentication Layer"]
+        II["Internet Identity Canister"]
+    end
+
+    %% Frontend Layer
+    subgraph Frontend ["Frontend SPA (React)"]
+        SE["Submit Evidence\n(hash = SHA256(file))"]
+        TC["Transfer Custody\n(status = Pending)"]
+        AR["Accept / Reject\nTransfer"]
+        DE["Download Evidence\n(Token Retrieval)"]
+        VI["Verify Integrity\n(hash == storedHash)"]
+        QA["Query Audit Logs\n(Filter by Date)"]
+        AU["Approve User\n(Assign Roles)"]
+        GS["Get Statistics\n(Aggregated Data)"]
+    end
+
+    %% Backend Layer
+    subgraph Backend ["Internet Computer Backend Canisters"]
+        
+        subgraph EvCan ["Evidence Canister"]
+            direction TB
+            EvLogic["Core Business Logic\n(Generates ID = nextEvidenceId)"]
+            EvDB[("Metadata + Files + Custody Chain\n[ C1 -> C2 -> C3 ]")]
+            EvLogic --- EvDB
+        end
+
+        subgraph AuCan ["Audit Canister"]
+            direction TB
+            AuLogic["Immutable Logger"]
+            AuDB[("Append-Only Event Log\n[ L1 -> L2 -> L3 -> L4 ]")]
+            AuLogic --- AuDB
+        end
+
+        subgraph DbCan ["Dashboard Canister"]
+            direction TB
+            DbLogic["Statistics Proxy"]
+        end
+    end
+
+    %% Role to Auth Connections
+    Inv & Aud & Adm & Viw -.->|"Login"| II
+    II -.->|"Session Delegation"| Frontend
+
+    %% Investigator
+    Inv --> SE
+    Inv --> TC
+    Inv --> AR
+    Inv --> DE
+    
+    %% Auditor
+    Aud --> VI
+    Aud --> QA
+    Aud --> DE
+
+    %% Admin
+    Adm --> AU
+
+    %% Viewer
+    Viw --> GS
+
+    %% Frontend to Backend RPC Calls
+    SE ==>|"createEvidenceAdvanced()"| EvLogic
+    TC ==>|"transferCustody()"| EvLogic
+    AR ==>|"acceptTransfer() / rejectTransfer()"| EvLogic
+    DE ==>|"redeemDownloadToken()"| EvLogic
+    
+    VI ==>|"verifyIntegrity()"| EvLogic
+    AU ==>|"approveUser()"| EvLogic
+    
+    QA ==>|"getAuditLogs()"| AuLogic
+    GS ==>|"getStatistics()"| DbLogic
+
+    %% Cross Canister Calls (Dashed)
+    EvLogic -.->|"await audit.logEvent()"| AuLogic
+    DbLogic -.->|"await evidence.getStatistics()"| EvLogic

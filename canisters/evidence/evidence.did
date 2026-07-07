@@ -1,0 +1,136 @@
+type Timestamp = int;
+
+type UserRole = variant { Admin; Investigator; Auditor; Viewer };
+
+type DispositionStatus = variant { Active; Archived; Returned; Destroyed; TransferredOut };
+
+type TransferStatus = variant { Pending; Accepted; Rejected };
+
+type User = record {
+  id : principal;
+  name : text;
+  role : UserRole;
+  department : text;
+  createdAt : Timestamp;
+  lastActive : Timestamp;
+  isActive : bool;
+};
+
+type EvidenceMetadata = record {
+  id : text;
+  caseNumber : text;
+  description : text;
+  evidenceType : text;
+  fileSize : nat;
+  mimeType : text;
+  hash : text;
+  owner : principal;
+  currentCustodian : principal;
+  createdAt : Timestamp;
+  updatedAt : Timestamp;
+  isActive : bool;
+  tags : vec text;
+  chainHash : text;
+  collectorName : opt text;
+  collectorRole : opt text;
+  collectionDateTime : opt Timestamp;
+  collectionLocation : opt text;
+  legalAuthority : opt text;
+  deviceSerial : opt text;
+  deviceIMEI : opt text;
+  deviceMAC : opt text;
+  deviceIP : opt text;
+  deviceAccountId : opt text;
+  storageLocation : opt text;
+  packagingType : opt text;
+  sealTags : vec text;
+  dispositionStatus : DispositionStatus;
+  dispositionDateTime : opt Timestamp;
+  dispositionAuthority : opt text;
+  dispositionMethod : opt text;
+};
+
+type CustodyRecord = record {
+  id : text;
+  evidenceId : text;
+  from : principal;
+  to : principal;
+  timestamp : Timestamp;
+  reason : text;
+  previousHash : opt text;
+  currentHash : text;
+  signature : text;
+  status : TransferStatus;
+  decidedBy : opt principal;
+  decidedAt : opt Timestamp;
+  decisionNote : opt text;
+};
+
+type SystemStats = record {
+  totalEvidence : nat;
+  activeCases : nat;
+  storageUsed : nat;
+  users : nat;
+};
+
+type IntegrityResult = record {
+  isValid : bool;
+  computedHash : text;
+  storedHash : text;
+};
+
+type IntegritySummary = record {
+  isValid : bool;
+  computedHash : text;
+  storedHash : text;
+};
+
+type EvidenceReport = record {
+  metadata : opt EvidenceMetadata;
+  custody : vec CustodyRecord;
+  integrity : opt IntegritySummary;
+};
+
+service : {
+  registerUser : (text, text) -> (User);
+  getCurrentUser : () -> (opt User) query;
+  approveUser : (principal, UserRole) -> (opt User);
+  listUsers : () -> (vec User) query;
+  setUserRole : (principal, UserRole) -> (opt User);
+  createEvidence : (text, text, text, vec text, blob, text) -> (EvidenceMetadata);
+  createEvidenceAdvanced : (
+    text,
+    text,
+    text,
+    vec text,
+    blob,
+    text,
+    opt text,
+    opt text,
+    opt Timestamp,
+    opt text,
+    opt text,
+    opt text,
+    opt text,
+    opt text,
+    opt text,
+    opt text,
+    opt text,
+    vec text,
+  ) -> (EvidenceMetadata);
+  getEvidence : (text) -> (opt EvidenceMetadata) query;
+  listEvidence : () -> (vec EvidenceMetadata) query;
+  getEvidenceFile : (text) -> (opt blob) query;
+  transferCustody : (text, principal, text) -> (opt CustodyRecord);
+  getCustodyChain : (text) -> (vec CustodyRecord) query;
+  getMyIncomingTransfers : () -> (vec CustodyRecord);
+  getStatistics : () -> (SystemStats) query;
+  verifyIntegrity : (text) -> (IntegrityResult);
+  generateEvidenceReport : (text) -> (EvidenceReport);
+  createDownloadToken : (text, principal) -> (opt text);
+  redeemDownloadToken : (text) -> (opt blob);
+  updateStorageDetails : (text, opt text, opt text, vec text) -> (opt EvidenceMetadata);
+  setDisposition : (text, DispositionStatus, text, text) -> (opt EvidenceMetadata);
+  acceptTransfer : (text) -> (opt CustodyRecord);
+  rejectTransfer : (text, text) -> (opt CustodyRecord);
+}

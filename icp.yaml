@@ -1,0 +1,23 @@
+canisters:
+  - name: evidence
+    recipe:
+      type: "@dfinity/motoko@v5.0.0"
+  - name: audit
+    recipe:
+      type: "@dfinity/motoko@v5.0.0"
+  - name: dashboard
+    recipe:
+      type: "@dfinity/motoko@v5.0.0"
+  - name: frontend
+    recipe:
+      type: "@dfinity/asset-canister@v2.2.1"
+      configuration:
+        dir: frontend/dist
+        build:
+          - npm --prefix frontend install
+          - npm --prefix frontend run build
+
+networks:
+  - name: local
+    mode: managed
+    ii: true

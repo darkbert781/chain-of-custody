@@ -1,0 +1,10 @@
+type SystemStats = record {
+  totalEvidence : nat;
+  activeCases : nat;
+  storageUsed : nat;
+  users : nat;
+};
+
+service : {
+  getStatistics : () -> (SystemStats);
+}

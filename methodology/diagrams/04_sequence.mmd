@@ -1,0 +1,64 @@
+sequenceDiagram
+    autonumber
+    actor User as User/Browser
+    participant II as Internet Identity Canister
+    participant Ev as Evidence Canister
+    participant Au as Audit Canister
+
+    %% 1. Authentication Phase
+    rect rgb(230, 240, 255)
+        note right of User: Phase 1: Authentication
+        User->>II: Negotiate WebAuthn
+        II-->>User: Returns Session Delegation Identity
+    end
+
+    %% 2. Registration Phase
+    rect rgb(240, 255, 240)
+        note right of User: Phase 2: Registration
+        User->>Ev: registerUser()
+        Ev->>Ev: Determine Role (Admin if first, else Viewer)
+        Ev->>Au: logEvent("user_registered")
+        Au-->>Ev: Event Appended
+        Ev-->>User: Returns User Record
+    end
+
+    %% 3. Submission Phase
+    rect rgb(255, 245, 230)
+        note right of User: Phase 3: Evidence Submission
+        User->>Ev: createEvidenceAdvanced(fileBlob, metadata)
+        Ev->>Ev: Computes SHA-256 Hash of fileBlob
+        Ev->>Ev: Stores fileBlob and EvidenceMetadata
+        Ev->>Au: logEvent("create")
+        Au-->>Ev: Event Appended
+        Ev-->>User: Returns EvidenceMetadata
+    end
+
+    %% 4. Custody Transfer Phase
+    rect rgb(250, 235, 255)
+        note right of User: Phase 4: Custody Transfer
+        User->>Ev: transferCustody(evidenceId, recipientId, reason)
+        Ev->>Ev: Computes new Chained Hash
+        Ev->>Ev: Appends Pending CustodyRecord
+        Ev->>Au: logEvent("transfer")
+        Au-->>Ev: Event Appended
+        Ev-->>User: Returns Pending Transfer Status
+
+        note over User, Ev: (Later, the Recipient logs in)
+        User->>Ev: acceptTransfer(custodyId)
+        Ev->>Ev: Updates currentCustodian
+        Ev->>Au: logEvent("custody_accept")
+        Au-->>Ev: Event Appended
+        Ev-->>User: Returns Finalized CustodyRecord
+    end
+
+    %% 5. Integrity Verification Phase
+    rect rgb(255, 235, 235)
+        note right of User: Phase 5: Integrity Verification
+        User->>Ev: verifyIntegrity(evidenceId)
+        Ev->>Ev: Retrieves stored fileBlob
+        Ev->>Ev: Re-hashes fileBlob using SHA-256
+        Ev->>Ev: Compares against stored EvidenceMetadata.hash
+        Ev->>Au: logEvent("verify_integrity")
+        Au-->>Ev: Event Appended
+        Ev-->>User: Returns IntegrityResult { isValid, computed, stored }
+    end

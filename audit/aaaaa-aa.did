@@ -1,0 +1,24 @@
+type Timestamp = int;
+type AuditReport = 
+ record {
+   endDate: Timestamp;
+   startDate: Timestamp;
+   totalEvents: nat;
+ };
+type AuditRecord = 
+ record {
+   details: text;
+   eventType: text;
+   evidenceId: opt text;
+   id: nat;
+   timestamp: Timestamp;
+   userId: principal;
+ };
+service : {
+  generateAuditReport: (startDate: Timestamp, endDate: Timestamp) ->
+   (AuditReport) query;
+  getAuditLogs: (from: opt Timestamp, to: opt Timestamp, limit: opt nat) ->
+   (vec AuditRecord) query;
+  logEvent: (eventType: text, userId: principal, evidenceId: opt text,
+   details: text) -> ();
+}

@@ -1,0 +1,12 @@
+node_modules
+.dfx
+dist
+.env
+.env.local
+dependencies
+.gemini
+*.log
+ 
+.mops/
+.icp/
+.agents/
