@@ -52,19 +52,21 @@ const navSections: NavSection[] = [
   {
     title: 'Core Tracking',
     items: [
-      { icon: LayoutDashboard, label: 'Evidence Tracking', route: '/dashboard' },
+      { icon: LayoutDashboard, label: 'Overview', route: '/dashboard' },
+      { icon: BarChart3, label: 'Analytics', route: '/analytics' },
+      { icon: FolderOpen, label: 'Projects', route: '/evidence' },
     ],
   },
   {
     title: 'Compliance',
     items: [
-      { icon: FileText, label: 'Audit Trail', route: '/audit', roles: ['admin', 'auditor'] },
+      { icon: FileText, label: 'Logs', route: '/audit', roles: ['admin', 'auditor'] },
     ],
   },
   {
     title: 'Administration',
     items: [
-      { icon: ShieldCheck, label: 'Access Approvals', route: '/approvals', roles: ['admin'] },
+      { icon: Users, label: 'Team', route: '/approvals', roles: ['admin'] },
       { icon: Settings, label: 'Settings', route: '/settings', roles: ['admin'] },
     ],
   },
@@ -83,6 +85,9 @@ export const DashboardLayout = ({ children }: DashboardLayoutProps) => {
   const { user, logout } = useAuthStore();
 
   useEffect(() => {
+    // Force light mode on dashboard strictly per branding
+    document.documentElement.classList.remove('dark');
+    
     // Read unread count from localStorage (written by Notifications page)
     const dismissed = (() => { try { return JSON.parse(localStorage.getItem('forensicchain_dismissed_notifications') || '[]'); } catch { return []; } })();
     // We don't know total without fetching; show a static badge if any non-dismissed exist
@@ -102,7 +107,7 @@ export const DashboardLayout = ({ children }: DashboardLayoutProps) => {
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="min-h-screen bg-white text-slate-900 flex flex-col">
       {/* Mobile header */}
       <header className="lg:hidden fixed top-0 left-0 right-0 z-50 h-16 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b flex items-center justify-between px-4">
         <div className="flex items-center gap-3">
@@ -124,7 +129,6 @@ export const DashboardLayout = ({ children }: DashboardLayoutProps) => {
           <Button variant="ghost" size="icon" onClick={() => (window as any).dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))}>
             <SearchIcon className="w-5 h-5 text-muted-foreground" />
           </Button>
-          <ThemeToggle />
           <Button variant="ghost" size="icon">
             <Bell className="w-5 h-5 text-muted-foreground" />
           </Button>
@@ -334,7 +338,6 @@ export const DashboardLayout = ({ children }: DashboardLayoutProps) => {
                 <span className="text-xs">⌘</span>K
               </kbd>
             </Button>
-            <ThemeToggle />
             <Button variant="ghost" size="icon" className="relative text-muted-foreground hover:text-foreground"
               onClick={() => navigate('/notifications')}>
               <Bell className="w-[18px] h-[18px]" />

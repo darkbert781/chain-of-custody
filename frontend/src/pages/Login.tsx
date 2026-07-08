@@ -300,7 +300,7 @@ const Login = () => {
   const ctaInView = useInView(ctaRef, { once: true, margin: '-80px' });
 
   return (
-    <div className="relative min-h-screen bg-background overflow-x-hidden selection:bg-primary/30 flex flex-col">
+    <div className="relative min-h-screen bg-background text-foreground overflow-x-hidden selection:bg-primary/30 flex flex-col">
 
       {/* ── AMBIENT GLOWS ── */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">

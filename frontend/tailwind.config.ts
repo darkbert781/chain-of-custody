@@ -14,11 +14,18 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        display: ['Geist', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['Geist', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono', 'monospace'],
-        heading: ['Space Grotesk', 'Inter', 'sans-serif'],
+        heading: ['Geist', 'Inter', 'sans-serif'],
       },
       colors: {
+        navy: "var(--navy)",
+        electric: "var(--electric)",
+        ice: "var(--ice)",
+        sky: "var(--sky)",
+        "cyan-glow": "var(--cyan-glow)",
+        ink: "var(--ink)",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

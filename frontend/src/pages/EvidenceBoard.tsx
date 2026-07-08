@@ -1,0 +1,605 @@
+import { useEffect, useState, useMemo } from 'react';
+import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { Button } from '@/components/ui/button';
+import { getEvidenceActor, getAuditActor } from '@/lib/ic/actors';
+import { Principal } from '@dfinity/principal';
+import { toast } from 'sonner';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { generateEvidenceSummary, generateTechnicalReport } from '@/lib/gemini';
+import { QRCodeCanvas } from 'qrcode.react';
+import JSZip from 'jszip';
+import { useAuthStore } from '@/stores/authStore';
+import { unwrapMotokoOptional, parseMotokoTimestamp, parsePrincipalToString } from '@/lib/motokoUtils';
+
+export interface EvidenceRecord {
+  id: string;
+  caseNumber: string;
+  description: string;
+  evidenceType: string;
+  fileSize: number;
+  mimeType: string;
+  hash: string;
+  owner: string;
+  currentCustodian: string;
+  createdAt: string;
+  updatedAt: string;
+  isActive: boolean;
+  tags: string[];
+  chainHash: string;
+  collectorName: string | null;
+  collectorRole: string | null;
+  collectionDateTime: string | null;
+  collectionLocation: string | null;
+  legalAuthority: string | null;
+  deviceSerial: string | null;
+  deviceIMEI: string | null;
+  deviceMAC: string | null;
+  deviceIP: string | null;
+  deviceAccountId: string | null;
+  storageLocation: string | null;
+  packagingType: string | null;
+  sealTags: string[];
+  dispositionStatus: string;
+  dispositionDateTime: string | null;
+  dispositionAuthority: string | null;
+  dispositionMethod: string | null;
+}
+import { EvidenceCard } from './evidence/EvidenceCard';
+import {
+  TransferDialog,
+  UpdateStorageDialog,
+  SetDispositionDialog,
+  RequestAccessDialog
+} from './evidence/EvidenceDialogs';
+import { EvidenceDetailView } from './evidence/EvidenceDetailView';
+import { NewEvidenceDialog } from './evidence/NewEvidenceDialog';
+import {
+  Search,
+  RefreshCw,
+  Filter,
+  Plus,
+  LayoutGrid,
+  List as ListIcon,
+  Download,
+  FileBox,
+  ShieldCheck
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Link } from 'react-router-dom';
+
+const getExtensionFromMime = (mimeType?: string): string => {
+  if (!mimeType) return '.bin';
+  const mt = mimeType.toLowerCase();
+  
+  // Standard Formats
+  if (mt === 'image/png') return '.png';
+  if (mt === 'image/jpeg' || mt === 'image/jpg') return '.jpg';
+  if (mt === 'image/gif') return '.gif';
+  if (mt === 'application/pdf') return '.pdf';
+  if (mt === 'text/plain') return '.txt';
+  if (mt === 'application/zip') return '.zip';
+  if (mt === 'application/json' || mt.includes('json')) return '.json';
+  if (mt === 'text/csv' || mt.includes('csv')) return '.csv';
+
+  // Forensic / Security Formats
+  if (mt.includes('pcap') || mt === 'application/vnd.tcpdump.pcap') return '.pcap';
+  if (mt.includes('e01')) return '.e01';
+  if (mt.includes('ad1')) return '.ad1';
+  if (mt.includes('sqlite') || mt === 'application/x-sqlite3') return '.sqlite';
+  
+  return '.bin';
+};
+
+const EvidenceBoard = () => {
+  const { user } = useAuthStore();
+  const userRole = user?.role ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : 'Viewer';
+
+  const [items, setItems] = useState<EvidenceRecord[]>([]);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Dialog States
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedEvidence, setSelectedEvidence] = useState<EvidenceRecord | null>(null);
+  const [isDetailViewOpen, setIsDetailViewOpen] = useState(false);
+  const [isNewEvidenceOpen, setIsNewEvidenceOpen] = useState(false);
+  const [isTransferOpen, setIsTransferOpen] = useState(false);
+  const [isStorageOpen, setIsStorageOpen] = useState(false);
+  const [isDispositionOpen, setIsDispositionOpen] = useState(false);
+  const [isAccessRequestOpen, setIsAccessRequestOpen] = useState(false);
+  const [isActionLoading, setIsActionLoading] = useState(false);
+
+  // Other States
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [filterType, setFilterType] = useState('All');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [aiSummaries, setAiSummaries] = useState<Record<string, string>>({});
+  const [viewingQrId, setViewingQrId] = useState<string | null>(null);
+
+  // Side Panel State
+  const [isSidePanelOpen, setIsSidePanelOpen] = useState(false);
+
+  const evidenceTypes = ['All', 'Digital', 'Physical', 'Documentary', 'Biological', 'Multimedia', 'Network', 'Other'];
+
+  const loadEvidence = async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const actor = await getEvidenceActor();
+      const listResult: any = await actor.listEvidence();
+      
+      const normalized: EvidenceRecord[] = (listResult || []).map((raw: any) => ({
+        id: raw.id,
+        caseNumber: raw.caseNumber,
+        description: raw.description,
+        evidenceType: raw.evidenceType,
+        fileSize: Number(raw.fileSize),
+        mimeType: raw.mimeType,
+        hash: raw.hash,
+        owner: parsePrincipalToString(raw.owner),
+        currentCustodian: parsePrincipalToString(raw.currentCustodian),
+        createdAt: parseMotokoTimestamp(raw.createdAt)?.toLocaleString() || '',
+        updatedAt: parseMotokoTimestamp(raw.updatedAt)?.toLocaleString() || '',
+        isActive: raw.isActive,
+        tags: raw.tags || [],
+        chainHash: raw.chainHash,
+        collectorName: unwrapMotokoOptional(raw.collectorName),
+        collectorRole: unwrapMotokoOptional(raw.collectorRole),
+        collectionDateTime: parseMotokoTimestamp(unwrapMotokoOptional(raw.collectionDateTime))?.toLocaleString() || null,
+        collectionLocation: unwrapMotokoOptional(raw.collectionLocation),
+        legalAuthority: unwrapMotokoOptional(raw.legalAuthority),
+        deviceSerial: unwrapMotokoOptional(raw.deviceSerial),
+        deviceIMEI: unwrapMotokoOptional(raw.deviceIMEI),
+        deviceMAC: unwrapMotokoOptional(raw.deviceMAC),
+        deviceIP: unwrapMotokoOptional(raw.deviceIP),
+        deviceAccountId: unwrapMotokoOptional(raw.deviceAccountId),
+        storageLocation: unwrapMotokoOptional(raw.storageLocation),
+        packagingType: unwrapMotokoOptional(raw.packagingType),
+        sealTags: raw.sealTags || [],
+        dispositionStatus: Object.keys(raw.dispositionStatus || {'Active': null})[0],
+        dispositionDateTime: parseMotokoTimestamp(unwrapMotokoOptional(raw.dispositionDateTime))?.toLocaleString() || null,
+        dispositionAuthority: unwrapMotokoOptional(raw.dispositionAuthority),
+        dispositionMethod: unwrapMotokoOptional(raw.dispositionMethod)
+      }));
+      
+      setItems(normalized);
+      
+      // Fetch audit logs for the tracking timeline
+      try {
+        const auditActor = await getAuditActor();
+        const logs = await auditActor.getAuditLogs([], [], [100n]); // fetch recent 100 logs
+        const parsedLogs = (logs as any[]).map(log => ({
+            id: log.id.toString(),
+            actionType: Object.keys(log.actionType)[0] || 'Unknown',
+            userId: parsePrincipalToString(log.userId),
+            userName: parsePrincipalToString(log.userId), // For simplicity here
+            details: log.details,
+            timestamp: parseMotokoTimestamp(log.timestamp)?.toLocaleString() || '',
+            success: log.success
+        }));
+        setAuditLogs(parsedLogs);
+      } catch (e) {
+        console.error("Failed to load audit logs for tracking view:", e);
+      }
+      
+    } catch (err) {
+      setError('Failed to load evidence list');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadEvidence();
+  }, []);
+
+  const handleVerify = async (id: string) => {
+    setVerifyingId(id);
+    try {
+      const actor = await getEvidenceActor();
+      const result = await actor.verifyIntegrity(id) as any;
+      if (result.isValid) {
+        toast.success('Integrity verified', {
+          description: `Hash matches for evidence ${id}`,
+        });
+      } else {
+        toast.error('Integrity mismatch', {
+          description: `Stored: ${result.storedHash}, Computed: ${result.computedHash}`,
+        });
+      }
+    } catch (err) {
+      toast.error('Failed to verify integrity', {
+        description: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setVerifyingId(null);
+    }
+  };
+
+  const onTransferConfirm = async (recipient: Principal) => {
+    if (!selectedId) return;
+    setIsActionLoading(true);
+    try {
+      const actor = await getEvidenceActor();
+      const reason = "Peer-to-peer transfer requested via dashboard";
+      const result = await actor.transferCustody(selectedId, recipient, reason);
+      const updated = Array.isArray(result) ? result[0] : result;
+      if (updated) {
+        setItems(prev => prev.map(item => item.id === selectedId ? updated : item));
+        toast.success("Custody transfer initiated");
+      }
+    } catch (err) {
+      toast.error("Failed to transfer custody");
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const onStorageConfirm = async (location: string, packaging: string, seals: string[]) => {
+    if (!selectedId) return;
+    setIsActionLoading(true);
+    try {
+      const actor = await getEvidenceActor();
+      const toOptText = (v: string) => v.trim().length === 0 ? [] : [v.trim()];
+      const result = await actor.updateStorageDetails(selectedId, toOptText(location), toOptText(packaging), seals);
+      const updated = Array.isArray(result) ? result[0] : result;
+      if (updated) {
+        setItems(prev => prev.map(item => item.id === selectedId ? updated : item));
+        toast.success("Storage details updated");
+      }
+    } catch (err) {
+      toast.error("Failed to update storage");
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const onDispositionConfirm = async (status: string, authority: string, method: string) => {
+    if (!selectedId) return;
+    setIsActionLoading(true);
+    try {
+      const statusVariant: any = { [status]: null };
+      const actor = await getEvidenceActor();
+      const result = await actor.setDisposition(selectedId, statusVariant, authority, method);
+      const updated = Array.isArray(result) ? result[0] : result;
+      if (updated) {
+        setItems(prev => prev.map(item => item.id === selectedId ? updated : item));
+        toast.success("Disposition recorded");
+      }
+    } catch (err) {
+      toast.error("Failed to record disposition");
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const handleDownload = async (id: string, format: string) => {
+    if (format === "RAW") {
+      if (userRole === "Admin") {
+        try {
+          const actor = await getEvidenceActor();
+          toast.info("Generating secure token...", { id: "dl-token" });
+          
+          const recipientPrincipal = Principal.fromText(user!.principal);
+          const tokenOpt = await actor.createDownloadToken(id, recipientPrincipal);
+          const token = unwrapMotokoOptional(tokenOpt as any);
+          
+          if (!token) {
+            toast.error("Failed to generate download token", { id: "dl-token" });
+            return;
+          }
+          
+          toast.info("Redeeming secure token...", { id: "dl-token" });
+          const result = await actor.redeemDownloadToken(token);
+          const bytesOpt = Array.isArray(result) ? result[0] : result;
+          if (!bytesOpt) {
+            toast.error("File details not found or token expired", { id: "dl-token" });
+            return;
+          }
+          const byteArray = new Uint8Array(bytesOpt);
+          const meta = items.find(e => e.id === id);
+          const mimeType = meta?.mimeType || 'application/octet-stream';
+          const blob = new Blob([byteArray], { type: mimeType });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `evidence-${id}${getExtensionFromMime(mimeType)}`;
+          a.click();
+          URL.revokeObjectURL(url);
+          toast.success("Evidence downloaded securely", { id: "dl-token" });
+        } catch (err) {
+          toast.error("Secure download failed", { id: "dl-token" });
+        }
+      } else {
+        // Enforce Zero Trust
+        setSelectedId(id);
+        setIsAccessRequestOpen(true);
+      }
+    } else {
+      toast.info("Format not yet implemented in modular view");
+    }
+  };
+
+  const onRequestAccessConfirm = async (justification: string) => {
+    if (!selectedId) return;
+    setIsActionLoading(true);
+    try {
+      const actor = await getEvidenceActor();
+      const requestId = await actor.requestDownloadAccess(selectedId, justification);
+      toast.success(`Access Request Submitted: ${requestId}`);
+    } catch (err) {
+      toast.error("Failed to submit access request");
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const handleAISummary = async (id: string) => {
+    toast.promise(
+      (async () => {
+        const item = items.find(e => e.id === id);
+        const report = await generateTechnicalReport(item);
+        setAiSummaries(prev => ({ ...prev, [id]: report }));
+        return "Forensic Report Generated";
+      })(),
+      {
+        loading: 'Writing full technical forensic report...',
+        success: (msg) => msg,
+        error: 'Technical analysis failed',
+      }
+    );
+  };
+
+  const filtered = useMemo(() => {
+    return items.filter((e) => {
+      const matchType = filterType === 'All' || e.evidenceType === filterType;
+      const matchSearch = search === '' ||
+        e.id?.toLowerCase().includes(search.toLowerCase()) ||
+        e.caseNumber?.toLowerCase().includes(search.toLowerCase()) ||
+        e.description?.toLowerCase().includes(search.toLowerCase());
+      return matchType && matchSearch;
+    });
+  }, [items, search, filterType]);
+
+  const selectedItem = useMemo(() => items.find(i => i.id === selectedId), [items, selectedId]);
+
+  return (
+    <DashboardLayout>
+      <div className="space-y-8 pb-10">
+        {/* Professional Header */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1">
+          <div className="space-y-1.5">
+            <h1 className="text-4xl font-extrabold tracking-tight text-foreground/90">
+              Evidence <span className="text-primary italic">Registry</span>
+            </h1>
+            <p className="text-muted-foreground flex items-center gap-2 font-medium">
+              <ShieldCheck className="w-4 h-4 text-primary" />
+              Secured Decentralized Forensic Ledger Controlled by Authority
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              onClick={loadEvidence}
+              disabled={isLoading}
+              className="rounded-2xl h-12 px-5 border-border/40 bg-card/50 backdrop-blur-xl hover:bg-muted/50 transition-all font-bold text-xs uppercase tracking-widest"
+            >
+              <RefreshCw className={cn("w-4 h-4 mr-3", isLoading && "animate-spin")} />
+              Sync Ledger
+            </Button>
+            <Button onClick={() => setIsNewEvidenceOpen(true)} className="rounded-2xl h-12 px-6 shadow-2xl shadow-primary/30 font-bold text-xs uppercase tracking-widest">
+              <Plus className="w-5 h-5 mr-2" />
+              Secure New Evidence
+            </Button>
+          </div>
+        </div>
+
+        {/* Tactical Search & Filters */}
+        <div className="relative group">
+          <div className="absolute -inset-1 bg-gradient-to-r from-primary/20 via-transparent to-primary/20 rounded-3xl blur opacity-25 group-hover:opacity-40 transition-opacity duration-1000" />
+          <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6 p-4 rounded-3xl bg-card/60 backdrop-blur-2xl border border-border/30 shadow-xl overflow-hidden">
+            {/* Search Engine */}
+            <div className="flex flex-1 items-center gap-4 bg-background/40 rounded-2xl px-5 py-3 border border-border/20 shadow-inner group-focus-within:border-primary/40 transition-all">
+              <Search className="w-5 h-5 text-muted-foreground/60" />
+              <input
+                type="text"
+                placeholder="Filter by hash, docket, or forensic details..."
+                className="bg-transparent border-none focus:ring-0 text-sm w-full py-0 outline-none font-medium placeholder:text-muted-foreground/40"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
+            <div className="flex items-center gap-4">
+              {/* View Controls */}
+              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-muted/40 border border-border/20">
+                <Button
+                  variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
+                  size="icon"
+                  className="h-10 w-10 rounded-lg shadow-sm"
+                  onClick={() => setViewMode('grid')}
+                >
+                  <LayoutGrid className="w-4 h-4" />
+                </Button>
+                <Button
+                  variant={viewMode === 'list' ? 'secondary' : 'ghost'}
+                  size="icon"
+                  className="h-10 w-10 rounded-lg shadow-sm"
+                  onClick={() => setViewMode('list')}
+                >
+                  <ListIcon className="w-4 h-4" />
+                </Button>
+              </div>
+
+              {/* Quick Filters */}
+              <div className="flex items-center gap-2 px-1">
+                {evidenceTypes.slice(0, 5).map(type => (
+                  <button
+                    key={type}
+                    onClick={() => setFilterType(type)}
+                    className={cn(
+                      "px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all border",
+                      filterType === type
+                        ? "bg-primary text-primary-foreground border-primary shadow-lg shadow-primary/20 translate-y-[-1px]"
+                        : "bg-background/40 text-muted-foreground/70 border-border/30 hover:border-primary/30 hover:bg-background/60"
+                    )}
+                  >
+                    {type}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Registry View Area */}
+        <AnimatePresence mode="wait">
+          {isLoading ? (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8"
+            >
+              {[1, 2, 3, 4, 5, 6].map(i => (
+                <div key={i} className="h-[320px] rounded-[2.5rem] bg-muted/30 animate-pulse border border-border/10 relative overflow-hidden">
+                  <div className="absolute inset-0 bg-gradient-to-t from-background/40 to-transparent" />
+                </div>
+              ))}
+            </motion.div>
+          ) : filtered.length > 0 ? (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="grid grid-cols-1 gap-6"
+            >
+              {filtered.map(item => (
+                <EvidenceCard
+                  key={item.id}
+                  evidence={item}
+                  aiSummary={aiSummaries[item.id]}
+                  onVerify={handleVerify}
+                  onTransfer={(id) => { setSelectedId(id); setIsTransferOpen(true); }}
+                  onUpdateStorage={(id) => { setSelectedId(id); setIsStorageOpen(true); }}
+                  onSetDisposition={(id) => { setSelectedId(id); setIsDispositionOpen(true); }}
+                  onDownload={handleDownload}
+                  onShowQR={(id) => { setViewingQrId(id); setIsSidePanelOpen(true); }}
+                  onAISummary={handleAISummary}
+                  onViewDetail={(id) => {
+                    const item = items.find(e => e.id === id);
+                    if (item) {
+                      setSelectedEvidence(item);
+                      setIsDetailViewOpen(true);
+                    }
+                  }}
+                />
+              ))}
+            </motion.div>
+          ) : (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="flex flex-col items-center justify-center py-32 rounded-[3.5rem] bg-card/40 border border-dashed border-border/30 shadow-inner relative overflow-hidden"
+            >
+              <div className="absolute inset-0 bg-primary/[0.02] pointer-events-none" />
+              <FileBox className="w-20 h-20 text-muted-foreground/20 mb-6 drop-shadow-2xl" />
+              <h3 className="text-2xl font-bold text-foreground/80 tracking-tight">Access Log: Zero Items Found</h3>
+              <p className="text-muted-foreground/60 mt-2 max-w-sm text-center font-medium">The forensic record is currently empty for the selected filters.</p>
+              <Button
+                variant="outline"
+                className="mt-10 rounded-[1.5rem] h-12 px-8 border-primary/20 hover:border-primary font-bold text-xs uppercase tracking-[0.2em]"
+                onClick={() => { setSearch(''); setFilterType('All'); }}
+              >
+                Reset Authorization Access
+              </Button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Dialogs */}
+      <NewEvidenceDialog
+        open={isNewEvidenceOpen}
+        onOpenChange={setIsNewEvidenceOpen}
+        onSuccess={loadEvidence}
+      />
+      <EvidenceDetailView
+        evidence={selectedEvidence}
+        open={isDetailViewOpen}
+        onOpenChange={setIsDetailViewOpen}
+        auditLogs={auditLogs}
+        onTransfer={(id) => {
+          setIsDetailViewOpen(false);
+          setSelectedId(id);
+          setIsTransferOpen(true);
+        }}
+        onDownload={(id) => handleDownload(id, 'JSON')}
+        onVerify={handleVerify}
+      />
+        <TransferDialog
+          open={isTransferOpen}
+          onOpenChange={setIsTransferOpen}
+          onConfirm={onTransferConfirm}
+          isLoading={isActionLoading}
+        />
+        <UpdateStorageDialog
+          open={isStorageOpen}
+          onOpenChange={setIsStorageOpen}
+          onConfirm={onStorageConfirm}
+          isLoading={isActionLoading}
+          initialData={selectedItem ? {
+            location: selectedItem.storageLocation || "",
+            packaging: selectedItem.packagingType || "",
+            seals: selectedItem.sealTags || []
+          } : undefined}
+        />
+        <SetDispositionDialog
+          open={isDispositionOpen}
+          onOpenChange={setIsDispositionOpen}
+          onConfirm={onDispositionConfirm}
+          isLoading={isActionLoading}
+          currentStatus={selectedItem?.dispositionStatus}
+        />
+        <RequestAccessDialog
+          open={isAccessRequestOpen}
+          onOpenChange={setIsAccessRequestOpen}
+          onConfirm={onRequestAccessConfirm}
+          isLoading={isActionLoading}
+        />
+
+        {/* QR Code Modal (Simple version) */}
+        {viewingQrId && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 backdrop-blur-md">
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="bg-card border border-border p-8 rounded-3xl shadow-2xl flex flex-col items-center space-y-6 max-w-md w-full mx-4"
+            >
+              <div className="text-center space-y-2">
+                <div className="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-2 border border-primary/20">
+                  <ShieldCheck className="w-6 h-6 text-primary" />
+                </div>
+                <h2 className="text-2xl font-bold tracking-tight">Security Label</h2>
+                <p className="text-sm font-mono text-muted-foreground bg-muted/50 px-3 py-1.5 rounded-xl break-all">ID: {viewingQrId}</p>
+              </div>
+              <div className="p-6 bg-white rounded-[2rem] shadow-inner border border-border/10">
+                <QRCodeCanvas
+                  value={`${window.location.origin}/custody?id=${viewingQrId}`}
+                  size={200}
+                />
+              </div>
+              <div className="w-full space-y-3">
+                <Button className="w-full rounded-2xl h-12 font-bold uppercase tracking-widest text-xs" onClick={() => toast.info("Label downloaded (simulated)")}>Download high-res label</Button>
+                <Button variant="ghost" onClick={() => setViewingQrId(null)} className="w-full rounded-2xl h-12 text-muted-foreground font-bold uppercase tracking-widest text-xs">Close Authorization</Button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </div>
+    </DashboardLayout>
+  );
+};
+
+export default EvidenceBoard;

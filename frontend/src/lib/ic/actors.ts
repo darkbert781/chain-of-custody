@@ -194,6 +194,7 @@ const evidenceIdlFactory = ({ IDL }: any) => {
     approveUser: IDL.Func([IDL.Principal, UserRole], [IDL.Opt(User)], []),
     listUsers: IDL.Func([], [IDL.Vec(User)], ['query']),
     setUserRole: IDL.Func([IDL.Principal, UserRole], [IDL.Opt(User)], []),
+    toggleUserStatus: IDL.Func([IDL.Principal], [IDL.Opt(User)], []),
     createEvidence: IDL.Func(
       [IDL.Text, IDL.Text, IDL.Text, IDL.Vec(IDL.Text), IDL.Vec(IDL.Nat8), IDL.Text],
       [EvidenceMetadata],

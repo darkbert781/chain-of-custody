@@ -371,6 +371,27 @@ actor {
     }
   };
 
+  public shared ({ caller }) func toggleUserStatus(
+    target : Principal
+  ) : async ?User {
+    let admin = requireRegistered(caller);
+    requireRole(admin, [#Admin]);
+    switch (Map.get(userMap, Principal.compare, target)) {
+      case null null;
+      case (?u) {
+        let updated : User = { u with isActive = not u.isActive };
+        Map.add(userMap, Principal.compare, target, updated);
+        try {
+          await getAudit().logEvent("user_status_toggled", caller, null,
+            "target=" # Principal.toText(target) # " isActive=" # Bool.toText(updated.isActive))
+        } catch (e) {
+          Debug.print("[warn] Audit log failed: " # Error.message(e))
+        };
+        ?updated
+      };
+    }
+  };
+
   // ── Evidence creation ──────────────────────────────────────────────────────
   public shared ({ caller }) func createEvidence(
     caseNumber   : Text,

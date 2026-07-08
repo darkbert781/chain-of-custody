@@ -10,7 +10,7 @@ interface ThemeState {
 export const useThemeStore = create<ThemeState>()(
   persist(
     (set) => ({
-      isDark: true, // Default to dark mode
+      isDark: false, // Default to light mode (white background) per user request
       toggleTheme: () => set((state) => {
         const newIsDark = !state.isDark;
         // Update the document class

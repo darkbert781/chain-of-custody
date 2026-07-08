@@ -8,6 +8,8 @@ import { useAuthStore } from "@/stores/authStore";
 import { useThemeStore } from "@/stores/themeStore";
 import Index from "./pages/Index";
 import Dashboard from "./pages/Dashboard";
+import EvidenceBoard from "./pages/EvidenceBoard";
+import Analytics from "./pages/Analytics";
 import AuditTrail from "./pages/AuditTrail";
 import SettingsPage from "./pages/Settings";
 import AwaitingApproval from "./pages/AwaitingApproval";
@@ -42,38 +44,38 @@ const ProtectedRoute = ({ children, allowedRoles }: { children: React.ReactNode,
   return <>{children}</>;
 };
 
-// Theme initializer
-const ThemeInitializer = ({ children }: { children: React.ReactNode }) => {
-  const { isDark } = useThemeStore();
-
-  useEffect(() => {
-    if (isDark) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [isDark]);
-
-  return <>{children}</>;
-};
-
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <ThemeInitializer>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner />
-        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-          <Routes>
-            <Route path="/" element={<Index />} />
-            <Route
-              path="/dashboard"
-              element={
-                <ProtectedRoute>
-                  <Dashboard />
-                </ProtectedRoute>
-              }
-            />
+    <TooltipProvider>
+      <Toaster />
+      <Sonner />
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <Routes>
+          <Route path="/" element={<Index />} />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/evidence"
+            element={
+              <ProtectedRoute>
+                <EvidenceBoard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/analytics"
+            element={
+              <ProtectedRoute>
+                <Analytics />
+              </ProtectedRoute>
+            }
+          />
             <Route path="/audit" element={<ProtectedRoute allowedRoles={['admin', 'auditor']}><AuditTrail /></ProtectedRoute>} />
             <Route path="/approvals" element={<ProtectedRoute allowedRoles={['admin']}><AccessApprovals /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute allowedRoles={['admin']}><SettingsPage /></ProtectedRoute>} />
@@ -83,9 +85,8 @@ const App = () => (
             <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
-        </BrowserRouter>
-      </TooltipProvider>
-    </ThemeInitializer>
+      </BrowserRouter>
+    </TooltipProvider>
   </QueryClientProvider>
 );
 
