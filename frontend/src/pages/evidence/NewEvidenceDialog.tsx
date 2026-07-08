@@ -1,0 +1,232 @@
+import React, { useState } from 'react';
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogDescription,
+    DialogFooter,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { UploadCloud, File, AlertCircle, Loader2 } from 'lucide-react';
+import { getEvidenceActor } from '@/lib/ic/actors';
+import { toast } from 'sonner';
+
+interface NewEvidenceDialogProps {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    onSuccess: () => void;
+}
+
+export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidenceDialogProps) {
+    const [isLoading, setIsLoading] = useState(false);
+    const [file, setFile] = useState<File | null>(null);
+    const [formData, setFormData] = useState({
+        caseNumber: '',
+        description: '',
+        tags: '',
+        deviceMAC: '',
+        deviceIP: '',
+        collectionLocation: '',
+        legalAuthority: ''
+    });
+
+    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (e.target.files && e.target.files[0]) {
+            setFile(e.target.files[0]);
+        }
+    };
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!file || !formData.caseNumber || !formData.description) {
+            toast.error("Please fill in all required fields and attach a file.");
+            return;
+        }
+
+        setIsLoading(true);
+        try {
+            const actor = await getEvidenceActor();
+            
+            // Read file
+            const arrayBuffer = await file.arrayBuffer();
+            const byteArray = new Uint8Array(arrayBuffer);
+
+            // Compute SHA-256 hash
+            const hashBuffer = await crypto.subtle.digest('SHA-256', arrayBuffer);
+            const hashArray = Array.from(new Uint8Array(hashBuffer));
+            const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+
+            const tagsArray = formData.tags.split(',').map(t => t.trim()).filter(t => t.length > 0);
+
+            // Create metadata
+            const metadata = {
+                caseNumber: formData.caseNumber,
+                description: formData.description,
+                evidenceType: file.type.startsWith('image/') ? 'Image' : 'Document',
+                fileSize: BigInt(file.size),
+                mimeType: file.type || 'application/octet-stream',
+                hash: hashHex,
+                tags: tagsArray,
+                collectorName: [],
+                collectorRole: [],
+                collectionDateTime: [],
+                collectionLocation: formData.collectionLocation ? [formData.collectionLocation] : [],
+                legalAuthority: formData.legalAuthority ? [formData.legalAuthority] : [],
+                deviceSerial: [],
+                deviceIMEI: [],
+                deviceMAC: formData.deviceMAC ? [formData.deviceMAC] : [],
+                deviceIP: formData.deviceIP ? [formData.deviceIP] : [],
+                deviceAccountId: [],
+                storageLocation: [],
+                packagingType: [],
+                sealTags: []
+            };
+
+            const result = await actor.createEvidence(metadata, byteArray);
+            
+            if ('ok' in result) {
+                toast.success("Evidence secured on blockchain!");
+                onSuccess();
+                onOpenChange(false);
+                setFile(null);
+                setFormData({
+                    caseNumber: '', description: '', tags: '', deviceMAC: '', deviceIP: '', collectionLocation: '', legalAuthority: ''
+                });
+            } else {
+                throw new Error(result.err);
+            }
+
+        } catch (error: any) {
+            console.error("Upload failed:", error);
+            toast.error(error.message || "Failed to secure evidence");
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+                <DialogHeader>
+                    <DialogTitle>Secure New Evidence</DialogTitle>
+                    <DialogDescription>
+                        Upload a digital payload. An immutable chain of custody record will be created instantly.
+                    </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={handleSubmit} className="space-y-6 py-4">
+                    <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="caseNumber">Case Number *</Label>
+                            <Input
+                                id="caseNumber"
+                                placeholder="e.g. CASE-2026-001"
+                                value={formData.caseNumber}
+                                onChange={(e) => setFormData({...formData, caseNumber: e.target.value})}
+                                required
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="legalAuthority">Legal Authority (Warrant)</Label>
+                            <Input
+                                id="legalAuthority"
+                                placeholder="e.g. Search Warrant #884"
+                                value={formData.legalAuthority}
+                                onChange={(e) => setFormData({...formData, legalAuthority: e.target.value})}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label htmlFor="description">Description *</Label>
+                        <Textarea
+                            id="description"
+                            placeholder="Detailed description of the evidence payload..."
+                            value={formData.description}
+                            onChange={(e) => setFormData({...formData, description: e.target.value})}
+                            required
+                        />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="deviceMAC">Target MAC Address</Label>
+                            <Input
+                                id="deviceMAC"
+                                placeholder="00:1B:44:11:3A:B7"
+                                value={formData.deviceMAC}
+                                onChange={(e) => setFormData({...formData, deviceMAC: e.target.value})}
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="deviceIP">Target IP Address</Label>
+                            <Input
+                                id="deviceIP"
+                                placeholder="192.168.1.100"
+                                value={formData.deviceIP}
+                                onChange={(e) => setFormData({...formData, deviceIP: e.target.value})}
+                            />
+                        </div>
+                    </div>
+                    
+                    <div className="space-y-2">
+                        <Label htmlFor="tags">Tags (comma separated)</Label>
+                        <Input
+                            id="tags"
+                            placeholder="pcap, malware, network"
+                            value={formData.tags}
+                            onChange={(e) => setFormData({...formData, tags: e.target.value})}
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label>Payload (File) *</Label>
+                        <div className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:bg-muted/50 transition-colors">
+                            <Input
+                                id="file-upload"
+                                type="file"
+                                className="hidden"
+                                onChange={handleFileChange}
+                                required
+                            />
+                            <Label htmlFor="file-upload" className="cursor-pointer flex flex-col items-center gap-2">
+                                {file ? (
+                                    <>
+                                        <File className="w-8 h-8 text-primary" />
+                                        <span className="font-medium text-primary">{file.name}</span>
+                                        <span className="text-sm text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <UploadCloud className="w-8 h-8 text-muted-foreground" />
+                                        <span className="font-medium">Click to upload or drag and drop</span>
+                                        <span className="text-sm text-muted-foreground">Supports .pcap, .e01, .pdf, images, etc.</span>
+                                    </>
+                                )}
+                            </Label>
+                        </div>
+                    </div>
+
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isLoading}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" disabled={!file || !formData.caseNumber || isLoading}>
+                            {isLoading ? (
+                                <>
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                    Securing to Blockchain...
+                                </>
+                            ) : (
+                                "Secure Payload"
+                            )}
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}

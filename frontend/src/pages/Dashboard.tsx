@@ -1,602 +1,602 @@
-import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import {
-  FileBox,
-  Briefcase,
-  Database,
-  Activity,
-  Upload,
-  RefreshCw,
-  FileText,
-  TrendingUp,
-  TrendingDown,
-  ArrowRight,
-  ScanLine,
-  Clock,
-  Shield,
-  Zap,
-} from 'lucide-react';
+import { useEffect, useState, useMemo } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
-import { useAuthStore } from '@/stores/authStore';
-import { Link } from 'react-router-dom';
-import { getDashboardActor, getEvidenceActor, getAuditActor } from '@/lib/ic/actors';
+import { getEvidenceActor, getAuditActor } from '@/lib/ic/actors';
+import { Principal } from '@dfinity/principal';
 import { toast } from 'sonner';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { generateEvidenceSummary, generateTechnicalReport } from '@/lib/gemini';
+import { QRCodeCanvas } from 'qrcode.react';
+import JSZip from 'jszip';
+import { useAuthStore } from '@/stores/authStore';
+import { unwrapMotokoOptional, parseMotokoTimestamp, parsePrincipalToString } from '@/lib/motokoUtils';
+
+export interface EvidenceRecord {
+  id: string;
+  caseNumber: string;
+  description: string;
+  evidenceType: string;
+  fileSize: number;
+  mimeType: string;
+  hash: string;
+  owner: string;
+  currentCustodian: string;
+  createdAt: string;
+  updatedAt: string;
+  isActive: boolean;
+  tags: string[];
+  chainHash: string;
+  collectorName: string | null;
+  collectorRole: string | null;
+  collectionDateTime: string | null;
+  collectionLocation: string | null;
+  legalAuthority: string | null;
+  deviceSerial: string | null;
+  deviceIMEI: string | null;
+  deviceMAC: string | null;
+  deviceIP: string | null;
+  deviceAccountId: string | null;
+  storageLocation: string | null;
+  packagingType: string | null;
+  sealTags: string[];
+  dispositionStatus: string;
+  dispositionDateTime: string | null;
+  dispositionAuthority: string | null;
+  dispositionMethod: string | null;
+}
+import { EvidenceCard } from './evidence/EvidenceCard';
+import {
+  TransferDialog,
+  UpdateStorageDialog,
+  SetDispositionDialog,
+  RequestAccessDialog
+} from './evidence/EvidenceDialogs';
+import { EvidenceDetailView } from './evidence/EvidenceDetailView';
+import { NewEvidenceDialog } from './evidence/NewEvidenceDialog';
+import {
+  Search,
+  RefreshCw,
+  Filter,
+  Plus,
+  LayoutGrid,
+  List as ListIcon,
+  Download,
+  FileBox,
+  ShieldCheck
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { KpiCard } from '@/components/ui/kpi-card';
-import { SectionHeader } from '@/components/ui/section-header';
-import { parseMotokoTimestamp, parsePrincipalToString, unwrapMotokoOptional } from '@/lib/motokoUtils';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Link } from 'react-router-dom';
 
-const baseStats = [
-  {
-    title: 'Total Evidence',
-    key: 'totalEvidence',
-    icon: FileBox,
-  },
-  {
-    title: 'Active Cases',
-    key: 'activeCases',
-    icon: Briefcase,
-  },
-  {
-    title: 'Storage Used',
-    key: 'storageUsed',
-    icon: Database,
-  },
-  {
-    title: 'System Health',
-    key: 'systemHealth',
-    icon: Activity,
-  },
-];
+const getExtensionFromMime = (mimeType?: string): string => {
+  if (!mimeType) return '.bin';
+  const mt = mimeType.toLowerCase();
+  
+  // Standard Formats
+  if (mt === 'image/png') return '.png';
+  if (mt === 'image/jpeg' || mt === 'image/jpg') return '.jpg';
+  if (mt === 'image/gif') return '.gif';
+  if (mt === 'application/pdf') return '.pdf';
+  if (mt === 'text/plain') return '.txt';
+  if (mt === 'application/zip') return '.zip';
+  if (mt === 'application/json' || mt.includes('json')) return '.json';
+  if (mt === 'text/csv' || mt.includes('csv')) return '.csv';
 
-const REFRESH_INTERVAL_MS = 10000;
-
-const quickActions = [
-  {
-    title: 'Submit New Evidence',
-    description: 'Upload and register digital evidence',
-    icon: Upload,
-    route: '/submit',
-  },
-  {
-    title: 'Transfer Custody',
-    description: 'Transfer evidence to another investigator',
-    icon: RefreshCw,
-    route: '/transfer',
-  },
-  {
-    title: 'Scan QR Label',
-    description: 'Scan physical evidence barcode',
-    icon: ScanLine,
-    route: '/scan',
-  },
-  {
-    title: 'Generate Report',
-    description: 'Create comprehensive audit report',
-    icon: FileText,
-    route: '/reports',
-    roles: ['Admin', 'Auditor'],
-  },
-];
-
-const formatStorage = (storage: bigint | number | string) => {
-  let bytes = 0;
-  if (typeof storage === 'bigint') {
-    bytes = Number(storage);
-  } else if (typeof storage === 'number') {
-    bytes = storage;
-  } else if (typeof storage === 'string') {
-    bytes = parseInt(storage, 10);
-  }
-
-  if (Number.isNaN(bytes)) {
-    return String(storage);
-  }
-
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${kb.toFixed(1)} KB`;
-  const mb = kb / 1024;
-  if (mb < 1024) return `${mb.toFixed(1)} MB`;
-  const gb = mb / 1024;
-  return `${gb.toFixed(1)} GB`;
+  // Forensic / Security Formats
+  if (mt.includes('pcap') || mt === 'application/vnd.tcpdump.pcap') return '.pcap';
+  if (mt.includes('e01')) return '.e01';
+  if (mt.includes('ad1')) return '.ad1';
+  if (mt.includes('sqlite') || mt === 'application/x-sqlite3') return '.sqlite';
+  
+  return '.bin';
 };
 
 const Dashboard = () => {
   const { user } = useAuthStore();
   const userRole = user?.role ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : 'Viewer';
 
-  const [systemStats, setSystemStats] = useState<any | null>(null);
-  const [incomingTransfers, setIncomingTransfers] = useState<any[]>([]);
-  const [recentEvents, setRecentEvents] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [items, setItems] = useState<EvidenceRecord[]>([]);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleCopyPrincipal = async () => {
-    const principal = user?.principal;
-    if (!principal) return;
+  // Dialog States
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedEvidence, setSelectedEvidence] = useState<EvidenceRecord | null>(null);
+  const [isDetailViewOpen, setIsDetailViewOpen] = useState(false);
+  const [isNewEvidenceOpen, setIsNewEvidenceOpen] = useState(false);
+  const [isTransferOpen, setIsTransferOpen] = useState(false);
+  const [isStorageOpen, setIsStorageOpen] = useState(false);
+  const [isDispositionOpen, setIsDispositionOpen] = useState(false);
+  const [isAccessRequestOpen, setIsAccessRequestOpen] = useState(false);
+  const [isActionLoading, setIsActionLoading] = useState(false);
+
+  // Other States
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [filterType, setFilterType] = useState('All');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [aiSummaries, setAiSummaries] = useState<Record<string, string>>({});
+  const [viewingQrId, setViewingQrId] = useState<string | null>(null);
+
+  // Side Panel State
+  const [isSidePanelOpen, setIsSidePanelOpen] = useState(false);
+
+  const evidenceTypes = ['All', 'Digital', 'Physical', 'Documentary', 'Biological', 'Multimedia', 'Network', 'Other'];
+
+  const loadEvidence = async () => {
+    setIsLoading(true);
+    setError(null);
     try {
-      await navigator.clipboard.writeText(principal);
-      toast.success('Principal ID copied to clipboard');
+      const actor = await getEvidenceActor();
+      const listResult: any = await actor.listEvidence();
+      
+      const normalized: EvidenceRecord[] = (listResult || []).map((raw: any) => ({
+        id: raw.id,
+        caseNumber: raw.caseNumber,
+        description: raw.description,
+        evidenceType: raw.evidenceType,
+        fileSize: Number(raw.fileSize),
+        mimeType: raw.mimeType,
+        hash: raw.hash,
+        owner: parsePrincipalToString(raw.owner),
+        currentCustodian: parsePrincipalToString(raw.currentCustodian),
+        createdAt: parseMotokoTimestamp(raw.createdAt)?.toLocaleString() || '',
+        updatedAt: parseMotokoTimestamp(raw.updatedAt)?.toLocaleString() || '',
+        isActive: raw.isActive,
+        tags: raw.tags || [],
+        chainHash: raw.chainHash,
+        collectorName: unwrapMotokoOptional(raw.collectorName),
+        collectorRole: unwrapMotokoOptional(raw.collectorRole),
+        collectionDateTime: parseMotokoTimestamp(unwrapMotokoOptional(raw.collectionDateTime))?.toLocaleString() || null,
+        collectionLocation: unwrapMotokoOptional(raw.collectionLocation),
+        legalAuthority: unwrapMotokoOptional(raw.legalAuthority),
+        deviceSerial: unwrapMotokoOptional(raw.deviceSerial),
+        deviceIMEI: unwrapMotokoOptional(raw.deviceIMEI),
+        deviceMAC: unwrapMotokoOptional(raw.deviceMAC),
+        deviceIP: unwrapMotokoOptional(raw.deviceIP),
+        deviceAccountId: unwrapMotokoOptional(raw.deviceAccountId),
+        storageLocation: unwrapMotokoOptional(raw.storageLocation),
+        packagingType: unwrapMotokoOptional(raw.packagingType),
+        sealTags: raw.sealTags || [],
+        dispositionStatus: Object.keys(raw.dispositionStatus || {'Active': null})[0],
+        dispositionDateTime: parseMotokoTimestamp(unwrapMotokoOptional(raw.dispositionDateTime))?.toLocaleString() || null,
+        dispositionAuthority: unwrapMotokoOptional(raw.dispositionAuthority),
+        dispositionMethod: unwrapMotokoOptional(raw.dispositionMethod)
+      }));
+      
+      setItems(normalized);
+      
+      // Fetch audit logs for the tracking timeline
+      try {
+        const auditActor = await getAuditActor();
+        const logs = await auditActor.getAuditLogs([], [], [100n]); // fetch recent 100 logs
+        const parsedLogs = (logs as any[]).map(log => ({
+            id: log.id.toString(),
+            actionType: Object.keys(log.actionType)[0] || 'Unknown',
+            userId: parsePrincipalToString(log.userId),
+            userName: parsePrincipalToString(log.userId), // For simplicity here
+            details: log.details,
+            timestamp: parseMotokoTimestamp(log.timestamp)?.toLocaleString() || '',
+            success: log.success
+        }));
+        setAuditLogs(parsedLogs);
+      } catch (e) {
+        console.error("Failed to load audit logs for tracking view:", e);
+      }
+      
     } catch (err) {
-      console.error('Failed to copy principal ID', err);
-      toast.error('Failed to copy principal ID');
+      setError('Failed to load evidence list');
+    } finally {
+      setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    let isMounted = true;
-
-    const loadData = async () => {
-      if (!isMounted) return;
-      try {
-        setError(null);
-
-        const [dashboardActor, evidenceActor, auditActor] = await Promise.all([
-          getDashboardActor(),
-          getEvidenceActor(),
-          getAuditActor(),
-        ]);
-
-        const statsResult = await dashboardActor.getStatistics();
-
-        // Fetch audit logs (public query — always safe)
-        const auditResult = await auditActor.getAuditLogs([], [], [5n]);
-
-        // listUsers requires Admin role — gracefully degrade if caller lacks it
-        // (happens in local dev with anonymous identity, or for non-Admin users)
-        let usersResult: any[] = [];
-        try {
-          usersResult = (await evidenceActor.listUsers() as any[]) || [];
-        } catch {
-          // Non-Admin or anonymous — name map will be empty, principal IDs shown instead
-        }
-
-        // getMyIncomingTransfers requires authenticated caller
-        let transfersResult: any[] = [];
-        try {
-          transfersResult = (await evidenceActor.getMyIncomingTransfers() as any[]) || [];
-        } catch {
-          // Anonymous in local dev — no incoming transfers shown
-        }
-
-        if (!isMounted) return;
-
-        setSystemStats(statsResult);
-
-        // Build name map
-        const nameMap: Record<string, string> = {};
-        usersResult.forEach((u: any) => {
-          nameMap[u.id.toText()] = u.name;
-        });
-
-        const mappedTransfers = transfersResult.map((t: any) => {
-          const fromStr = parsePrincipalToString(t.from);
-          const toStr = parsePrincipalToString(t.to);
-          return {
-            evidenceId: t.evidenceId,
-            description: t.reason,
-            from: nameMap[fromStr] || fromStr,
-            to: nameMap[toStr] || toStr,
-            timestamp: parseMotokoTimestamp(t.timestamp)?.toLocaleString() || '',
-          };
-        });
-        setIncomingTransfers(mappedTransfers);
-
-        const mappedEvents = ((auditResult || []) as any[]).map((logit: any) => {
-          const principalStr = parsePrincipalToString(logit.userId);
-          const userName = nameMap[principalStr] || principalStr;
-
-          // More robust replacement for principal in details
-          let details = logit.details;
-          if (principalStr !== userName) {
-            // Use regex to replace principal with name, case-insensitive
-            const regex = new RegExp(principalStr.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&'), 'gi');
-            details = details.replace(regex, userName);
-          }
-
-          return {
-            id: logit.id.toString(),
-            type: logit.eventType,
-            details: details,
-            evidenceId: unwrapMotokoOptional(logit.evidenceId) || 'System',
-            timestamp: parseMotokoTimestamp(logit.timestamp)?.toLocaleString() || '',
-          };
-        });
-        setRecentEvents(mappedEvents);
-
-      } catch (err) {
-        console.error('Dashboard data load error:', err);
-        if (!isMounted) return;
-        setError('Failed to load data from the blockchain');
-      } finally {
-        if (!isMounted) return;
-        setIsLoading(false);
-      }
-    };
-
-    loadData();
-    const intervalId = setInterval(loadData, REFRESH_INTERVAL_MS);
-
-    return () => {
-      isMounted = false;
-      clearInterval(intervalId);
-    };
+    loadEvidence();
   }, []);
 
-  const stats = baseStats.map((stat) => {
-    let value: string;
-    let change: string | null = null;
-    let trend: { value: number; label: string } | undefined;
-    let color = '#3b82f6';
-    let bg = 'rgba(59,130,246,0.12)';
-    let subtitle = '';
+  const handleVerify = async (id: string) => {
+    setVerifyingId(id);
+    try {
+      const actor = await getEvidenceActor();
+      const result = await actor.verifyIntegrity(id) as any;
+      if (result.isValid) {
+        toast.success('Integrity verified', {
+          description: `Hash matches for evidence ${id}`,
+        });
+      } else {
+        toast.error('Integrity mismatch', {
+          description: `Stored: ${result.storedHash}, Computed: ${result.computedHash}`,
+        });
+      }
+    } catch (err) {
+      toast.error('Failed to verify integrity', {
+        description: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setVerifyingId(null);
+    }
+  };
 
-    if (!systemStats) {
-      if (stat.key === 'systemHealth') {
-        if (isLoading) {
-          value = 'Loading...';
-        } else if (error) {
-          value = 'Offline';
-        } else {
-          value = 'Unknown';
+  const onTransferConfirm = async (recipient: Principal) => {
+    if (!selectedId) return;
+    setIsActionLoading(true);
+    try {
+      const actor = await getEvidenceActor();
+      const reason = "Peer-to-peer transfer requested via dashboard";
+      const result = await actor.transferCustody(selectedId, recipient, reason);
+      const updated = Array.isArray(result) ? result[0] : result;
+      if (updated) {
+        setItems(prev => prev.map(item => item.id === selectedId ? updated : item));
+        toast.success("Custody transfer initiated");
+      }
+    } catch (err) {
+      toast.error("Failed to transfer custody");
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const onStorageConfirm = async (location: string, packaging: string, seals: string[]) => {
+    if (!selectedId) return;
+    setIsActionLoading(true);
+    try {
+      const actor = await getEvidenceActor();
+      const toOptText = (v: string) => v.trim().length === 0 ? [] : [v.trim()];
+      const result = await actor.updateStorageDetails(selectedId, toOptText(location), toOptText(packaging), seals);
+      const updated = Array.isArray(result) ? result[0] : result;
+      if (updated) {
+        setItems(prev => prev.map(item => item.id === selectedId ? updated : item));
+        toast.success("Storage details updated");
+      }
+    } catch (err) {
+      toast.error("Failed to update storage");
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const onDispositionConfirm = async (status: string, authority: string, method: string) => {
+    if (!selectedId) return;
+    setIsActionLoading(true);
+    try {
+      const statusVariant: any = { [status]: null };
+      const actor = await getEvidenceActor();
+      const result = await actor.setDisposition(selectedId, statusVariant, authority, method);
+      const updated = Array.isArray(result) ? result[0] : result;
+      if (updated) {
+        setItems(prev => prev.map(item => item.id === selectedId ? updated : item));
+        toast.success("Disposition recorded");
+      }
+    } catch (err) {
+      toast.error("Failed to record disposition");
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const handleDownload = async (id: string, format: string) => {
+    if (format === "RAW") {
+      if (userRole === "Admin") {
+        try {
+          const actor = await getEvidenceActor();
+          toast.info("Generating secure token...", { id: "dl-token" });
+          
+          const recipientPrincipal = Principal.fromText(user!.principal);
+          const tokenOpt = await actor.createDownloadToken(id, recipientPrincipal);
+          const token = unwrapMotokoOptional(tokenOpt as any);
+          
+          if (!token) {
+            toast.error("Failed to generate download token", { id: "dl-token" });
+            return;
+          }
+          
+          toast.info("Redeeming secure token...", { id: "dl-token" });
+          const result = await actor.redeemDownloadToken(token);
+          const bytesOpt = Array.isArray(result) ? result[0] : result;
+          if (!bytesOpt) {
+            toast.error("File details not found or token expired", { id: "dl-token" });
+            return;
+          }
+          const byteArray = new Uint8Array(bytesOpt);
+          const meta = items.find(e => e.id === id);
+          const mimeType = meta?.mimeType || 'application/octet-stream';
+          const blob = new Blob([byteArray], { type: mimeType });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `evidence-${id}${getExtensionFromMime(mimeType)}`;
+          a.click();
+          URL.revokeObjectURL(url);
+          toast.success("Evidence downloaded securely", { id: "dl-token" });
+        } catch (err) {
+          toast.error("Secure download failed", { id: "dl-token" });
         }
       } else {
-        value = '—';
+        // Enforce Zero Trust
+        setSelectedId(id);
+        setIsAccessRequestOpen(true);
       }
     } else {
-      switch (stat.key) {
-        case 'totalEvidence':
-          value = String(systemStats.totalEvidence);
-          color = '#3b82f6';
-          bg = 'rgba(59,130,246,0.12)';
-          subtitle = 'Items registered on-chain';
-          trend = { value: 12, label: 'vs last month' };
-          break;
-        case 'activeCases':
-          value = String(systemStats.activeCases);
-          color = '#10b981';
-          bg = 'rgba(16,185,129,0.12)';
-          subtitle = 'Unique open case numbers';
-          trend = { value: 5, label: 'vs last month' };
-          break;
-        case 'storageUsed':
-          value = formatStorage(systemStats.storageUsed);
-          color = '#f97316';
-          bg = 'rgba(249,115,22,0.12)';
-          subtitle = 'On-chain evidence storage';
-          break;
-        case 'systemHealth':
-          if (error) {
-            value = 'Degraded';
-            color = '#ef4444';
-            bg = 'rgba(239,68,68,0.12)';
-            trend = { value: -5, label: 'vs baseline' };
-          } else {
-            value = 'Online';
-            color = '#a855f7';
-            bg = 'rgba(168,85,247,0.12)';
-            subtitle = 'ICP Mainnet Sync';
-          }
-          break;
-        default:
-          value = '';
-          break;
+      toast.info("Format not yet implemented in modular view");
+    }
+  };
+
+  const onRequestAccessConfirm = async (justification: string) => {
+    if (!selectedId) return;
+    setIsActionLoading(true);
+    try {
+      const actor = await getEvidenceActor();
+      const requestId = await actor.requestDownloadAccess(selectedId, justification);
+      toast.success(`Access Request Submitted: ${requestId}`);
+    } catch (err) {
+      toast.error("Failed to submit access request");
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const handleAISummary = async (id: string) => {
+    toast.promise(
+      (async () => {
+        const item = items.find(e => e.id === id);
+        const report = await generateTechnicalReport(item);
+        setAiSummaries(prev => ({ ...prev, [id]: report }));
+        return "Forensic Report Generated";
+      })(),
+      {
+        loading: 'Writing full technical forensic report...',
+        success: (msg) => msg,
+        error: 'Technical analysis failed',
       }
-    }
+    );
+  };
 
-    return { ...stat, value, change, trend, color, bg, subtitle };
-  });
+  const filtered = useMemo(() => {
+    return items.filter((e) => {
+      const matchType = filterType === 'All' || e.evidenceType === filterType;
+      const matchSearch = search === '' ||
+        e.id?.toLowerCase().includes(search.toLowerCase()) ||
+        e.caseNumber?.toLowerCase().includes(search.toLowerCase()) ||
+        e.description?.toLowerCase().includes(search.toLowerCase());
+      return matchType && matchSearch;
+    });
+  }, [items, search, filterType]);
 
-  const pendingTransfers = incomingTransfers.length;
-  const totalEvidence = systemStats?.totalEvidence ?? null;
-
-  const welcomeSummary = (() => {
-    if (isLoading && !systemStats) {
-      return 'Loading your dashboard data...';
-    }
-    if (!systemStats) {
-      return 'Dashboard data unavailable.';
-    }
-
-    const pendingText =
-      pendingTransfers === 1
-        ? '1 pending custody transfer'
-        : `${pendingTransfers} pending custody transfers`;
-
-    const totalText =
-      totalEvidence === null
-        ? ''
-        : `${String(totalEvidence)} evidence item${String(totalEvidence) === '1' ? '' : 's'}`;
-
-    if (totalText) {
-      return `You have ${pendingText} and ${totalText}`;
-    }
-    return `You have ${pendingText}`;
-  })();
+  const selectedItem = useMemo(() => items.find(i => i.id === selectedId), [items, selectedId]);
 
   return (
     <DashboardLayout>
-      <div className="space-y-6 lg:space-y-8">
-        {/* Professional Status Hero */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-          className="relative overflow-hidden rounded-3xl bg-neutral-900 dark:bg-card border border-white/5 p-8 sm:p-10 shadow-2xl"
-        >
-          {/* Animated Background Elements */}
-          <div className="absolute top-0 right-0 -mr-20 -mt-20 w-96 h-96 bg-primary/10 rounded-full blur-[100px] pointer-events-none animate-pulse" />
-          <div className="absolute bottom-0 left-0 -ml-20 -mb-20 w-80 h-80 bg-blue-500/5 rounded-full blur-[80px] pointer-events-none" />
+      <div className="space-y-8 pb-10">
+        {/* Professional Header */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1">
+          <div className="space-y-1.5">
+            <h1 className="text-4xl font-extrabold tracking-tight text-foreground/90">
+              Evidence <span className="text-primary italic">Registry</span>
+            </h1>
+            <p className="text-muted-foreground flex items-center gap-2 font-medium">
+              <ShieldCheck className="w-4 h-4 text-primary" />
+              Secured Decentralized Forensic Ledger Controlled by Authority
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              onClick={loadEvidence}
+              disabled={isLoading}
+              className="rounded-2xl h-12 px-5 border-border/40 bg-card/50 backdrop-blur-xl hover:bg-muted/50 transition-all font-bold text-xs uppercase tracking-widest"
+            >
+              <RefreshCw className={cn("w-4 h-4 mr-3", isLoading && "animate-spin")} />
+              Sync Ledger
+            </Button>
+            <Button onClick={() => setIsNewEvidenceOpen(true)} className="rounded-2xl h-12 px-6 shadow-2xl shadow-primary/30 font-bold text-xs uppercase tracking-widest">
+              <Plus className="w-5 h-5 mr-2" />
+              Secure New Evidence
+            </Button>
+          </div>
+        </div>
 
-          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-8">
-            <div className="space-y-4 max-w-2xl">
-              <div>
-                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white mb-2">
-                  Welcome, {user?.name || 'Investigator'}
-                </h1>
-                <p className="text-neutral-400 text-lg leading-relaxed">
-                  {welcomeSummary}. All systems are synced with the Internet Computer mainnet.
-                </p>
+        {/* Tactical Search & Filters */}
+        <div className="relative group">
+          <div className="absolute -inset-1 bg-gradient-to-r from-primary/20 via-transparent to-primary/20 rounded-3xl blur opacity-25 group-hover:opacity-40 transition-opacity duration-1000" />
+          <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6 p-4 rounded-3xl bg-card/60 backdrop-blur-2xl border border-border/30 shadow-xl overflow-hidden">
+            {/* Search Engine */}
+            <div className="flex flex-1 items-center gap-4 bg-background/40 rounded-2xl px-5 py-3 border border-border/20 shadow-inner group-focus-within:border-primary/40 transition-all">
+              <Search className="w-5 h-5 text-muted-foreground/60" />
+              <input
+                type="text"
+                placeholder="Filter by hash, docket, or forensic details..."
+                className="bg-transparent border-none focus:ring-0 text-sm w-full py-0 outline-none font-medium placeholder:text-muted-foreground/40"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
+            <div className="flex items-center gap-4">
+              {/* View Controls */}
+              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-muted/40 border border-border/20">
+                <Button
+                  variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
+                  size="icon"
+                  className="h-10 w-10 rounded-lg shadow-sm"
+                  onClick={() => setViewMode('grid')}
+                >
+                  <LayoutGrid className="w-4 h-4" />
+                </Button>
+                <Button
+                  variant={viewMode === 'list' ? 'secondary' : 'ghost'}
+                  size="icon"
+                  className="h-10 w-10 rounded-lg shadow-sm"
+                  onClick={() => setViewMode('list')}
+                >
+                  <ListIcon className="w-4 h-4" />
+                </Button>
               </div>
 
-              {user?.principal && (
-                <div className="flex items-center gap-3 bg-white/5 border border-white/10 rounded-xl p-3 w-fit backdrop-blur-md">
-                  <Shield className="w-4 h-4 text-primary shrink-0" />
-                  <code className="text-[11px] font-mono text-neutral-300 break-all">
-                    {user.principal}
-                  </code>
-                  <Button variant="ghost" size="icon" onClick={handleCopyPrincipal} className="h-7 w-7 text-neutral-400 hover:text-white">
-                    <Zap className="w-3 h-3" />
-                  </Button>
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-3 pt-2">
-                {(userRole === 'Admin' || userRole === 'Investigator') && (
-                  <Button asChild size="lg" className="rounded-xl px-6 bg-primary hover:bg-primary/90 shadow-lg shadow-primary/20">
-                    <Link to="/submit" className="flex items-center gap-2">
-                      <Upload className="w-4 h-4" />
-                      Submit Evidence
-                    </Link>
-                  </Button>
-                )}
-                <Button variant="outline" asChild size="lg" className="rounded-xl px-6 border-white/10 bg-white/5 hover:bg-white/10 text-white backdrop-blur-md">
-                  <Link to="/audit" className="flex items-center gap-2">
-                    <FileText className="w-4 h-4" />
-                    Audit Log
-                  </Link>
-                </Button>
+              {/* Quick Filters */}
+              <div className="flex items-center gap-2 px-1">
+                {evidenceTypes.slice(0, 5).map(type => (
+                  <button
+                    key={type}
+                    onClick={() => setFilterType(type)}
+                    className={cn(
+                      "px-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all border",
+                      filterType === type
+                        ? "bg-primary text-primary-foreground border-primary shadow-lg shadow-primary/20 translate-y-[-1px]"
+                        : "bg-background/40 text-muted-foreground/70 border-border/30 hover:border-primary/30 hover:bg-background/60"
+                    )}
+                  >
+                    {type}
+                  </button>
+                ))}
               </div>
             </div>
           </div>
-        </motion.div>
-
-        {/* Refined Stats Grid */}
-        <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-muted-foreground uppercase tracking-[0.2em]">Operational Metrics</h2>
-            <div className="h-px flex-1 bg-border/40 ml-6 hidden sm:block" />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            {stats.map((stat, index) => (
-              <KpiCard
-                key={stat.title}
-                title={stat.title}
-                value={stat.value}
-                icon={stat.icon}
-                color={stat.color}
-                bg={stat.bg}
-                subtitle={stat.subtitle}
-                trend={stat.trend}
-              />
-            ))}
-          </div>
         </div>
 
-      </div>
-
-      {/* Separated Incoming Custody Transfers Section */}
-      <div className="space-y-4 mt-12">
-        <div className="flex items-center justify-between">
-          <SectionHeader
-            icon={RefreshCw}
-            title="Incoming Custody Transfers"
-            subtitle="Assets awaiting your review and custody acceptance"
-          />
-          <Button variant="outline" size="sm" asChild className="rounded-xl border-border/50 hover:border-primary/50 transition-all font-bold text-[10px] uppercase tracking-widest hidden sm:flex">
-            <Link to="/custody">View All Assets</Link>
-          </Button>
-        </div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-          className="rounded-[2rem] bg-card/40 backdrop-blur-md border border-primary/10 overflow-hidden shadow-2xl shadow-primary/5 group"
-        >
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-white/5 bg-white/5">
-                  <th className="px-8 py-4 text-left text-[10px] font-black text-primary uppercase tracking-widest whitespace-nowrap">Evidence ID</th>
-                  <th className="px-8 py-4 text-left text-[10px] font-black text-muted-foreground uppercase tracking-widest">Context & Reason</th>
-                  <th className="px-8 py-4 text-left text-[10px] font-black text-muted-foreground uppercase tracking-widest hidden md:table-cell">Originating Agent</th>
-                  <th className="px-8 py-4 text-left text-[10px] font-black text-muted-foreground uppercase tracking-widest hidden lg:table-cell">Timestamp</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {incomingTransfers.map((transfer) => (
-                  <tr key={transfer.evidenceId} className="hover:bg-primary/5 transition-all duration-300 group/row">
-                    <td className="px-8 py-5 whitespace-nowrap">
-                      <span className="font-mono text-[11px] font-bold text-primary bg-primary/10 px-3 py-1.5 rounded-lg border border-primary/10 group-hover/row:border-primary/30 transition-all">
-                        {transfer.evidenceId}
-                      </span>
-                    </td>
-                    <td className="px-8 py-5 text-foreground/80 font-medium text-[13px] max-w-[300px] truncate">
-                      {transfer.description}
-                    </td>
-                    <td className="px-8 py-5 text-muted-foreground/70 font-mono text-[11px] hidden md:table-cell max-w-[150px] truncate">
-                      {transfer.from}
-                    </td>
-                    <td className="px-8 py-5 text-muted-foreground/50 text-[11px] font-medium hidden lg:table-cell whitespace-nowrap">
-                      {transfer.timestamp}
-                    </td>
-                  </tr>
-                ))}
-                {incomingTransfers.length === 0 && (
-                  <tr>
-                    <td className="px-8 py-16 text-center text-sm text-muted-foreground/40 italic font-medium" colSpan={4}>
-                      <div className="flex flex-col items-center gap-3">
-                        <RefreshCw className="w-6 h-6 opacity-20" />
-                        No incoming custody transfers in the current buffer.
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </motion.div>
-      </div>
-
-      {/* Live Activity Feed & System Monitor */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-12">
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2, duration: 0.5 }}
-          className="lg:col-span-3 rounded-2xl bg-card border border-border/50 overflow-hidden flex flex-col shadow-sm p-6"
-        >
-          <SectionHeader
-            icon={Clock}
-            title="Recent Blockchain Events"
-            subtitle="Real-time monitoring of immutable on-chain operations"
-          />
-          <div className="flex-1 min-h-[300px] overflow-y-auto mt-2">
-            <table className="w-full text-sm">
-              <tbody className="divide-y divide-border/30">
-                {recentEvents.length > 0 ? (
-                  recentEvents.map((event, i) => {
-                    const isTransfer = event.type.toLowerCase().includes('transfer');
-                    const isSubmission = event.type.toLowerCase().includes('submission');
-
-                    return (
-                      <motion.tr
-                        key={event.id}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ delay: 0.3 + i * 0.1 }}
-                        className="group hover:bg-muted/50 transition-colors"
-                      >
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-3">
-                            <div className={cn(
-                              "w-8 h-8 rounded-full flex items-center justify-center border transition-colors",
-                              isTransfer ? "bg-blue-500/10 border-blue-500/20 text-blue-500" :
-                                isSubmission ? "bg-green-500/10 border-green-500/20 text-green-500" :
-                                  "bg-primary/10 border-primary/20 text-primary"
-                            )}>
-                              {isTransfer ? <RefreshCw className="w-3.5 h-3.5" /> :
-                                isSubmission ? <Upload className="w-3.5 h-3.5" /> :
-                                  <Activity className="w-3.5 h-3.5" />}
-                            </div>
-                            <div>
-                              <p className="text-xs font-bold text-foreground">{event.type}</p>
-                              <p className="text-[10px] text-muted-foreground line-clamp-1">{event.details}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          <p className="text-[10px] font-mono font-bold text-primary">{event.evidenceId}</p>
-                          <p className="text-[10px] text-muted-foreground/60">{event.timestamp}</p>
-                        </td>
-                      </motion.tr>
-                    );
-                  })
-                ) : (
-                  <tr>
-                    <td className="p-12 text-center">
-                      <div className="flex flex-col items-center gap-2 opacity-40">
-                        <Activity className="w-8 h-8" />
-                        <p className="text-xs font-medium">Listening for new events...</p>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <div className="p-3 border-t border-border bg-muted/10">
-            <Button variant="ghost" size="sm" asChild className="w-full text-xs text-muted-foreground hover:text-primary h-8">
-              <Link to="/audit">View Detailed Audit Trail</Link>
-            </Button>
-          </div>
-        </motion.div>
-      </div>
-
-
-      {error && (
-        <div className="p-4 rounded-lg border border-destructive/20 bg-destructive/5 text-sm text-destructive flex items-start gap-3">
-          <span className="shrink-0 text-destructive">⚠</span>
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* Quick Actions */}
-      <div className="space-y-4 mt-12">
-        <div className="flex items-center justify-between">
-          <SectionHeader
-            icon={Zap}
-            title="Operational Shortcuts"
-            subtitle="Quickly initiate common case management tasks"
-          />
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {quickActions
-            .filter(action => !action.roles || action.roles.includes(userRole))
-            .map((action, index) => (
-              <motion.div
-                key={action.title}
-                initial={{ opacity: 0, y: 15 }}
-                animate={{ opacity: 1, y: 0 }}
-                whileHover={{ y: -5 }}
-                transition={{ delay: 0.1 + index * 0.05, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-                className="relative group"
+        {/* Registry View Area */}
+        <AnimatePresence mode="wait">
+          {isLoading ? (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8"
+            >
+              {[1, 2, 3, 4, 5, 6].map(i => (
+                <div key={i} className="h-[320px] rounded-[2.5rem] bg-muted/30 animate-pulse border border-border/10 relative overflow-hidden">
+                  <div className="absolute inset-0 bg-gradient-to-t from-background/40 to-transparent" />
+                </div>
+              ))}
+            </motion.div>
+          ) : filtered.length > 0 ? (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="grid grid-cols-1 gap-6"
+            >
+              {filtered.map(item => (
+                <EvidenceCard
+                  key={item.id}
+                  evidence={item}
+                  aiSummary={aiSummaries[item.id]}
+                  onVerify={handleVerify}
+                  onTransfer={(id) => { setSelectedId(id); setIsTransferOpen(true); }}
+                  onUpdateStorage={(id) => { setSelectedId(id); setIsStorageOpen(true); }}
+                  onSetDisposition={(id) => { setSelectedId(id); setIsDispositionOpen(true); }}
+                  onDownload={handleDownload}
+                  onShowQR={(id) => { setViewingQrId(id); setIsSidePanelOpen(true); }}
+                  onAISummary={handleAISummary}
+                  onViewDetail={(id) => {
+                    const item = items.find(e => e.id === id);
+                    if (item) {
+                      setSelectedEvidence(item);
+                      setIsDetailViewOpen(true);
+                    }
+                  }}
+                />
+              ))}
+            </motion.div>
+          ) : (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="flex flex-col items-center justify-center py-32 rounded-[3.5rem] bg-card/40 border border-dashed border-border/30 shadow-inner relative overflow-hidden"
+            >
+              <div className="absolute inset-0 bg-primary/[0.02] pointer-events-none" />
+              <FileBox className="w-20 h-20 text-muted-foreground/20 mb-6 drop-shadow-2xl" />
+              <h3 className="text-2xl font-bold text-foreground/80 tracking-tight">Access Log: Zero Items Found</h3>
+              <p className="text-muted-foreground/60 mt-2 max-w-sm text-center font-medium">The forensic record is currently empty for the selected filters.</p>
+              <Button
+                variant="outline"
+                className="mt-10 rounded-[1.5rem] h-12 px-8 border-primary/20 hover:border-primary font-bold text-xs uppercase tracking-[0.2em]"
+                onClick={() => { setSearch(''); setFilterType('All'); }}
               >
-                <Link to={action.route} className="block h-full">
-                  <div className="relative h-full p-6 rounded-2xl bg-card border border-border/50 hover:border-primary/40 transition-all duration-500 hover:shadow-lg overflow-hidden">
-                    {/* Hover Decoration */}
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-3xl -mr-16 -mt-16 group-hover:bg-primary/30 transition-colors duration-500" />
+                Reset Authorization Access
+              </Button>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-                    <div className="relative z-10">
-                      <div className="w-12 h-12 rounded-xl bg-primary/5 flex items-center justify-center mb-6 group-hover:bg-primary/20 group-hover:scale-110 transition-all duration-500 border border-primary/10 group-hover:border-primary/30">
-                        <action.icon className="w-6 h-6 text-primary" />
-                      </div>
+        {/* Dialogs */}
+      <NewEvidenceDialog
+        open={isNewEvidenceOpen}
+        onOpenChange={setIsNewEvidenceOpen}
+        onSuccess={loadEvidence}
+      />
+      <EvidenceDetailView
+        evidence={selectedEvidence}
+        open={isDetailViewOpen}
+        onOpenChange={setIsDetailViewOpen}
+        auditLogs={auditLogs}
+        onTransfer={(id) => {
+          setIsDetailViewOpen(false);
+          setSelectedId(id);
+          setIsTransferOpen(true);
+        }}
+        onDownload={(id) => handleDownload(id, 'JSON')}
+        onVerify={handleVerify}
+      />
+        <TransferDialog
+          open={isTransferOpen}
+          onOpenChange={setIsTransferOpen}
+          onConfirm={onTransferConfirm}
+          isLoading={isActionLoading}
+        />
+        <UpdateStorageDialog
+          open={isStorageOpen}
+          onOpenChange={setIsStorageOpen}
+          onConfirm={onStorageConfirm}
+          isLoading={isActionLoading}
+          initialData={selectedItem ? {
+            location: selectedItem.storageLocation || "",
+            packaging: selectedItem.packagingType || "",
+            seals: selectedItem.sealTags || []
+          } : undefined}
+        />
+        <SetDispositionDialog
+          open={isDispositionOpen}
+          onOpenChange={setIsDispositionOpen}
+          onConfirm={onDispositionConfirm}
+          isLoading={isActionLoading}
+          currentStatus={selectedItem?.dispositionStatus}
+        />
+        <RequestAccessDialog
+          open={isAccessRequestOpen}
+          onOpenChange={setIsAccessRequestOpen}
+          onConfirm={onRequestAccessConfirm}
+          isLoading={isActionLoading}
+        />
 
-                      <h3 className="text-base font-bold text-foreground mb-2 group-hover:text-primary transition-colors">
-                        {action.title}
-                      </h3>
-                      <p className="text-xs text-muted-foreground leading-relaxed mb-6 font-medium">
-                        {action.description}
-                      </p>
-
-                      <div className="flex items-center text-[10px] font-black uppercase tracking-widest text-primary gap-2 opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all duration-300">
-                        <span>Initialize</span>
-                        <ArrowRight className="w-3 h-3" />
-                      </div>
-                    </div>
-
-                    {/* Corner Accent */}
-                    <div className="absolute bottom-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Zap className="w-4 h-4 text-primary/20 animate-pulse" />
-                    </div>
-                  </div>
-                </Link>
-              </motion.div>
-            ))}
-        </div>
+        {/* QR Code Modal (Simple version) */}
+        {viewingQrId && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 backdrop-blur-md">
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="bg-card border border-border p-8 rounded-3xl shadow-2xl flex flex-col items-center space-y-6 max-w-md w-full mx-4"
+            >
+              <div className="text-center space-y-2">
+                <div className="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-2 border border-primary/20">
+                  <ShieldCheck className="w-6 h-6 text-primary" />
+                </div>
+                <h2 className="text-2xl font-bold tracking-tight">Security Label</h2>
+                <p className="text-sm font-mono text-muted-foreground bg-muted/50 px-3 py-1.5 rounded-xl break-all">ID: {viewingQrId}</p>
+              </div>
+              <div className="p-6 bg-white rounded-[2rem] shadow-inner border border-border/10">
+                <QRCodeCanvas
+                  value={`${window.location.origin}/custody?id=${viewingQrId}`}
+                  size={200}
+                />
+              </div>
+              <div className="w-full space-y-3">
+                <Button className="w-full rounded-2xl h-12 font-bold uppercase tracking-widest text-xs" onClick={() => toast.info("Label downloaded (simulated)")}>Download high-res label</Button>
+                <Button variant="ghost" onClick={() => setViewingQrId(null)} className="w-full rounded-2xl h-12 text-muted-foreground font-bold uppercase tracking-widest text-xs">Close Authorization</Button>
+              </div>
+            </motion.div>
+          </div>
+        )}
       </div>
     </DashboardLayout>
   );

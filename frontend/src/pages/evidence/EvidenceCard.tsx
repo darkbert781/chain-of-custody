@@ -54,6 +54,7 @@ interface EvidenceCardProps {
     onDownload: (id: string, format: "JSON" | "PDF" | "ZIP" | "RAW") => void;
     onShowQR: (id: string) => void;
     onAISummary: (id: string) => void;
+    onViewDetail: (id: string) => void;
     aiSummary?: string;
 }
 
@@ -88,6 +89,7 @@ export function EvidenceCard({
     onDownload,
     onShowQR,
     onAISummary,
+    onViewDetail,
     aiSummary,
 }: EvidenceCardProps) {
     const [isChatOpen, setIsChatOpen] = React.useState(false);
@@ -296,6 +298,14 @@ export function EvidenceCard({
 
                         {/* Consulting Buttons */}
                         <div className="flex items-center gap-2">
+                            <Button
+                                variant="default"
+                                size="sm"
+                                className="h-8 text-[10px] uppercase font-bold tracking-widest rounded-lg shadow-sm"
+                                onClick={() => onViewDetail(evidence.id)}
+                            >
+                                View Tracking
+                            </Button>
                             <Button
                                 variant="ghost"
                                 size="sm"

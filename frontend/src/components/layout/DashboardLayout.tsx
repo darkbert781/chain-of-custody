@@ -50,42 +50,22 @@ interface NavSection {
 
 const navSections: NavSection[] = [
   {
-    title: 'Operations',
+    title: 'Core Tracking',
     items: [
-      { icon: LayoutDashboard, label: 'Dashboard', route: '/dashboard' },
-      { icon: FileBox, label: 'Evidence Registry', route: '/evidence' },
-      { icon: Upload, label: 'Case Entry', route: '/submit', roles: ['admin', 'investigator'] },
-      { icon: FolderOpen, label: 'Case Management', route: '/cases', roles: ['admin', 'investigator'] },
+      { icon: LayoutDashboard, label: 'Evidence Tracking', route: '/dashboard' },
     ],
   },
   {
-    title: 'Investigation',
+    title: 'Compliance',
     items: [
-      { icon: Search, label: 'Forensic Search', route: '/search' },
-      { icon: ShieldCheck, label: 'Verification', route: '/verify', roles: ['admin', 'auditor'] },
-      { icon: BarChart3, label: 'Analytics', route: '/analytics', roles: ['admin', 'auditor'] },
-      { icon: Milestone, label: 'Evidence Timeline', route: '/timeline' },
-      { icon: BrainCircuit, label: 'AI Anomaly Detection', route: '/anomaly', roles: ['admin', 'auditor'] },
-    ],
-  },
-  {
-    title: 'Chain of Custody',
-    items: [
-      { icon: Users, label: 'Custody Matrix', route: '/custody' },
-      { icon: RefreshCw, label: 'Transfer Protocol', route: '/transfer', roles: ['admin', 'investigator'] },
       { icon: FileText, label: 'Audit Trail', route: '/audit', roles: ['admin', 'auditor'] },
-      { icon: MessageSquare, label: 'Investigator Notes', route: '/notes', roles: ['admin', 'investigator'] },
-      { icon: Timer, label: 'Retention Policy', route: '/retention', roles: ['admin'] },
     ],
   },
   {
-    title: 'Output & System',
+    title: 'Administration',
     items: [
-      { icon: FileSpreadsheet, label: 'Final Reports', route: '/reports', roles: ['admin', 'auditor', 'investigator'] },
-      { icon: LinkIcon, label: 'CoC Explorer', route: '/explorer' },
-      { icon: Bell, label: 'Notifications', route: '/notifications' },
+      { icon: ShieldCheck, label: 'Access Approvals', route: '/approvals', roles: ['admin'] },
       { icon: Settings, label: 'Settings', route: '/settings', roles: ['admin'] },
-      { icon: HelpCircle, label: 'Support', route: '/help' },
     ],
   },
 ];
@@ -199,11 +179,11 @@ export const DashboardLayout = ({ children }: DashboardLayoutProps) => {
                             className={cn(
                               'flex items-center gap-3 px-3 py-2 rounded-md transition-colors text-sm font-medium',
                               isActive
-                                ? 'bg-primary/10 text-primary'
+                                ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20'
                                 : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground'
                             )}
                           >
-                            <item.icon className={cn("w-4 h-4", isActive ? "text-primary" : "text-sidebar-foreground/50")} />
+                            <item.icon className={cn("w-4 h-4", isActive ? "text-primary-foreground" : "text-sidebar-foreground/50")} />
                             <span>{item.label}</span>
                           </Link>
                         );
@@ -272,12 +252,12 @@ export const DashboardLayout = ({ children }: DashboardLayoutProps) => {
                         'flex items-center px-3 py-2 rounded-md transition-colors text-sm font-medium relative group',
                         sidebarOpen ? 'justify-start gap-3' : 'justify-center',
                         isActive
-                          ? 'bg-primary/10 text-primary'
+                          ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20'
                           : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground'
                       )}
                       title={!sidebarOpen ? item.label : undefined}
                     >
-                      <item.icon className={cn("w-[18px] h-[18px] shrink-0", isActive ? "text-primary" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground")} />
+                      <item.icon className={cn("w-[18px] h-[18px] shrink-0", isActive ? "text-primary-foreground" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground")} />
                       {sidebarOpen && <span className="truncate">{item.label}</span>}
                     </Link>
                   );

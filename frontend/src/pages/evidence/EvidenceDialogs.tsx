@@ -210,3 +210,56 @@ export function SetDispositionDialog({ open, onOpenChange, onConfirm, isLoading,
         </Dialog>
     );
 }
+
+export interface RequestAccessDialogProps {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    onConfirm: (justification: string) => Promise<void>;
+    isLoading: boolean;
+}
+
+export function RequestAccessDialog({ open, onOpenChange, onConfirm, isLoading }: RequestAccessDialogProps) {
+    const [justification, setJustification] = React.useState("");
+
+    const handleConfirm = async () => {
+        if (!justification.trim()) {
+            toast.error("Justification is required");
+            return;
+        }
+        await onConfirm(justification);
+        onOpenChange(false);
+        setJustification("");
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-[425px]">
+                <DialogHeader>
+                    <DialogTitle>Request Evidence Access</DialogTitle>
+                    <DialogDescription>
+                        This payload is restricted. Please provide a legal or investigative justification for accessing the raw payload. Your request will be reviewed by an Administrator.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4">
+                    <div className="grid gap-2">
+                        <Label htmlFor="justification">Justification</Label>
+                        <Input
+                            id="justification"
+                            value={justification}
+                            onChange={(e) => setJustification(e.target.value)}
+                            placeholder="Warrant #123 / Subpoena / Lab Analysis..."
+                        />
+                    </div>
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isLoading}>
+                        Cancel
+                    </Button>
+                    <Button onClick={handleConfirm} disabled={!justification.trim() || isLoading}>
+                        {isLoading ? "Submitting..." : "Submit Request"}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}

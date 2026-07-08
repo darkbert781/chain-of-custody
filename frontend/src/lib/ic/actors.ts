@@ -164,6 +164,24 @@ const evidenceIdlFactory = ({ IDL }: any) => {
     storedHash: IDL.Text,
   });
 
+  const AccessRequestStatus = IDL.Variant({
+    Pending: IDL.Null,
+    Approved: IDL.Null,
+    Rejected: IDL.Null,
+  });
+
+  const AccessRequest = IDL.Record({
+    id: IDL.Text,
+    evidenceId: IDL.Text,
+    requester: IDL.Principal,
+    justification: IDL.Text,
+    status: AccessRequestStatus,
+    requestedAt: Timestamp,
+    resolvedAt: IDL.Opt(Timestamp),
+    resolvedBy: IDL.Opt(IDL.Principal),
+    tokenValue: IDL.Opt(IDL.Text),
+  });
+
   const EvidenceReport = IDL.Record({
     metadata: IDL.Opt(EvidenceMetadata),
     custody: IDL.Vec(CustodyRecord),
@@ -235,6 +253,10 @@ const evidenceIdlFactory = ({ IDL }: any) => {
       [IDL.Opt(EvidenceMetadata)],
       [],
     ),
+    requestDownloadAccess: IDL.Func([IDL.Text, IDL.Text], [IDL.Text], []),
+    listPendingAccessRequests: IDL.Func([], [IDL.Vec(AccessRequest)], ['query']),
+    getMyAccessRequests: IDL.Func([IDL.Principal], [IDL.Vec(AccessRequest)], ['query']),
+    resolveAccessRequest: IDL.Func([IDL.Text, IDL.Bool], [], []),
     acceptTransfer: IDL.Func([IDL.Text], [IDL.Opt(CustodyRecord)], []),
     rejectTransfer: IDL.Func([IDL.Text, IDL.Text], [IDL.Opt(CustodyRecord)], []),
   });

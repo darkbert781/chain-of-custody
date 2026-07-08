@@ -8,28 +8,14 @@ import { useAuthStore } from "@/stores/authStore";
 import { useThemeStore } from "@/stores/themeStore";
 import Index from "./pages/Index";
 import Dashboard from "./pages/Dashboard";
-import Analytics from "./pages/Analytics";
-import Evidence from "./pages/Evidence";
-import SubmitEvidence from "./pages/SubmitEvidence";
-import TransferCustody from "./pages/TransferCustody";
-import Custody from "./pages/Custody";
 import AuditTrail from "./pages/AuditTrail";
 import SettingsPage from "./pages/Settings";
 import AwaitingApproval from "./pages/AwaitingApproval";
 import DownloadEvidence from "./pages/DownloadEvidence";
-import Search from "./pages/Search";
 import Help from "./pages/Help";
 import NotFound from "./pages/NotFound";
-import Reports from "./pages/Reports";
-import Verification from "./pages/Verification";
-import ScanQR from "./pages/ScanQR";
-import CaseManagement from "./pages/CaseManagement";
 import Notifications from "./pages/Notifications";
-import EvidenceTimeline from "./pages/EvidenceTimeline";
-import InvestigatorNotes from "./pages/InvestigatorNotes";
-import RetentionPolicy from "./pages/RetentionPolicy";
-import AnomalyDetection from "./pages/AnomalyDetection";
-import CoCExplorer from "./pages/CoCExplorer";
+import AccessApprovals from "./pages/AccessApprovals";
 
 const queryClient = new QueryClient();
 
@@ -88,29 +74,13 @@ const App = () => (
                 </ProtectedRoute>
               }
             />
-            {/* Evidence and custody flows */}
-            <Route path="/evidence" element={<ProtectedRoute><Evidence /></ProtectedRoute>} />
-            <Route path="/custody" element={<ProtectedRoute><Custody /></ProtectedRoute>} />
             <Route path="/audit" element={<ProtectedRoute allowedRoles={['admin', 'auditor']}><AuditTrail /></ProtectedRoute>} />
-            <Route path="/submit" element={<ProtectedRoute allowedRoles={['admin', 'investigator']}><SubmitEvidence /></ProtectedRoute>} />
-            <Route path="/transfer" element={<ProtectedRoute allowedRoles={['admin', 'investigator']}><TransferCustody /></ProtectedRoute>} />
-            <Route path="/scan" element={<ProtectedRoute allowedRoles={['admin', 'investigator']}><ScanQR /></ProtectedRoute>} />
-            <Route path="/search" element={<ProtectedRoute><Search /></ProtectedRoute>} />
-            <Route path="/analytics" element={<ProtectedRoute allowedRoles={['admin', 'auditor']}><Analytics /></ProtectedRoute>} />
-            <Route path="/reports" element={<ProtectedRoute allowedRoles={['admin', 'auditor', 'investigator']}><Reports /></ProtectedRoute>} />
-            <Route path="/verify" element={<ProtectedRoute allowedRoles={['admin', 'auditor']}><Verification /></ProtectedRoute>} />
+            <Route path="/approvals" element={<ProtectedRoute allowedRoles={['admin']}><AccessApprovals /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute allowedRoles={['admin']}><SettingsPage /></ProtectedRoute>} />
             <Route path="/awaiting-approval" element={<ProtectedRoute><AwaitingApproval /></ProtectedRoute>} />
             <Route path="/download" element={<ProtectedRoute><DownloadEvidence /></ProtectedRoute>} />
             <Route path="/help" element={<ProtectedRoute><Help /></ProtectedRoute>} />
-            {/* New Feature Pages */}
-            <Route path="/cases" element={<ProtectedRoute allowedRoles={['admin', 'investigator']}><CaseManagement /></ProtectedRoute>} />
             <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
-            <Route path="/timeline" element={<ProtectedRoute><EvidenceTimeline /></ProtectedRoute>} />
-            <Route path="/notes" element={<ProtectedRoute allowedRoles={['admin', 'investigator']}><InvestigatorNotes /></ProtectedRoute>} />
-            <Route path="/retention" element={<ProtectedRoute allowedRoles={['admin']}><RetentionPolicy /></ProtectedRoute>} />
-            <Route path="/anomaly" element={<ProtectedRoute allowedRoles={['admin', 'auditor']}><AnomalyDetection /></ProtectedRoute>} />
-            <Route path="/explorer" element={<ProtectedRoute><CoCExplorer /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

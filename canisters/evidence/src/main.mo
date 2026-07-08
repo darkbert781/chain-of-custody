@@ -13,6 +13,7 @@ import Sha256 "mo:sha2/Sha256";
 
 import List "mo:core/List";
 import Iter "mo:core/Iter";
+import Int "mo:core/Int";
 
 // FIX #1: persistent actor — all let/var automatically survive canister upgrades.
 // The --default-persistent-actors compiler flag makes persistence implicit.
@@ -107,6 +108,20 @@ actor {
     expiresAt  : Timestamp;
   };
 
+  type AccessRequestStatus = { #Pending; #Approved; #Rejected };
+
+  type AccessRequest = {
+    id            : Text;
+    evidenceId    : Text;
+    requester     : Principal;
+    justification : Text;
+    status        : AccessRequestStatus;
+    requestedAt   : Timestamp;
+    resolvedAt    : ?Timestamp;
+    resolvedBy    : ?Principal;
+    tokenValue    : ?Text;
+  };
+
   type IntegritySummary = {
     isValid      : Bool;
     computedHash : Text;
@@ -135,10 +150,12 @@ actor {
   let custodyMap  = Map.empty<Text, CustodyRecord>();
   let tokenMap    = Map.empty<Text, DownloadToken>();
   let fileMap     = Map.empty<Text, Blob>();
+  let requestMap  = Map.empty<Text, AccessRequest>();
 
   var nextEvidenceId      : Nat = 0;
   var nextCustodyId       : Nat = 0;
   var nextDownloadTokenId : Nat = 0;
+  var nextRequestId       : Nat = 0;
 
   // ── Hex utilities ──────────────────────────────────────────────────────────
   // FIX #4: Literal char array avoids module-function style Iter.toArray(Text.toIter(...))
@@ -773,10 +790,7 @@ actor {
     switch (Map.get(evidenceMap, Text.compare, evidenceId)) {
       case null null;
       case (?e) {
-        requireRole(user, [#Admin, #Investigator]);
-        if (caller != e.currentCustodian and not hasRole(user, [#Admin])) {
-          Runtime.trap("Only the current custodian or admin may create download tokens")
-        };
+        requireRole(user, [#Admin]);
         let ts       = now();
         let nonce    = nextDownloadTokenId;
         nextDownloadTokenId += 1;
@@ -818,6 +832,107 @@ actor {
           };
           case null null;
         }
+      };
+    }
+  };
+
+  // ── Zero-Trust Access Requests ─────────────────────────────────────────────
+  public shared ({ caller }) func requestDownloadAccess(
+    evidenceId : Text,
+    justification : Text
+  ) : async Text {
+    let user = requireRegistered(caller);
+    switch (Map.get(evidenceMap, Text.compare, evidenceId)) {
+      case null Runtime.trap("Evidence not found");
+      case (?e) {
+        let ts = now();
+        let idVal = "REQ-" # Nat.toText(nextRequestId) # "-" # Int.toText(ts);
+        nextRequestId += 1;
+        let req : AccessRequest = {
+          id = idVal;
+          evidenceId;
+          requester = caller;
+          justification;
+          status = #Pending;
+          requestedAt = ts;
+          resolvedAt = null;
+          resolvedBy = null;
+          tokenValue = null;
+        };
+        Map.add(requestMap, Text.compare, idVal, req);
+        try {
+          await getAudit().logEvent("download_requested", caller, ?evidenceId, "Requested download access: " # justification);
+        } catch (err) {};
+        idVal
+      };
+    }
+  };
+
+  public query func getMyAccessRequests(principal : Principal) : async [AccessRequest] {
+    let all = Iter.toArray(Map.values(requestMap));
+    var results = List.empty<AccessRequest>();
+    for (r in all.vals()) {
+      if (r.requester == principal) {
+        results.add(r);
+      };
+    };
+    List.toArray(results)
+  };
+
+  public query func listPendingAccessRequests() : async [AccessRequest] {
+    let all = Iter.toArray(Map.values(requestMap));
+    var results = List.empty<AccessRequest>();
+    for (r in all.vals()) {
+      if (r.status == #Pending) {
+        results.add(r);
+      };
+    };
+    List.toArray(results)
+  };
+
+  public shared ({ caller }) func resolveAccessRequest(
+    requestId : Text,
+    approve : Bool
+  ) : async () {
+    let user = requireRegistered(caller);
+    requireRole(user, [#Admin]);
+
+    switch (Map.get(requestMap, Text.compare, requestId)) {
+      case null Runtime.trap("Access request not found");
+      case (?req) {
+        if (req.status != #Pending) {
+          Runtime.trap("Request is already resolved");
+        };
+
+        let ts = now();
+        var newToken : ?Text = null;
+
+        if (approve) {
+          let nonce = nextDownloadTokenId;
+          nextDownloadTokenId += 1;
+          let tokenVal = genDownloadTokenKey(req.evidenceId, req.requester, nonce);
+          let token : DownloadToken = {
+            token      = tokenVal;
+            evidenceId = req.evidenceId;
+            recipient  = req.requester;
+            expiresAt  = ts + 1 * 60 * 60 * 1_000_000_000; // 1 hour expiry
+          };
+          Map.add(tokenMap, Text.compare, tokenVal, token);
+          newToken := ?tokenVal;
+        };
+
+        let updatedReq : AccessRequest = { req with
+          status = if (approve) #Approved else #Rejected;
+          resolvedAt = ?ts;
+          resolvedBy = ?caller;
+          tokenValue = newToken;
+        };
+        let _ = Map.replace(requestMap, Text.compare, requestId, updatedReq);
+
+        try {
+          let actionText = if (approve) "approved" else "rejected";
+          await getAudit().logEvent("download_" # actionText, caller, ?req.evidenceId, "Download request " # requestId # " " # actionText);
+        } catch (err) {};
       };
     }
   };
