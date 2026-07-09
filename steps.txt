@@ -43,19 +43,19 @@ Run these commands in your terminal (make sure to use your **actual** canister I
 1. **Link the Evidence canister to the Audit canister**
    (Insert the **Audit Canister ID** here):
    ```bash
-   icp canister call evidence setAuditCanisterId '("a2cb4-hh777-77775-aaaba-cai")'
+   icp canister call evidence setAuditCanisterId '("aiewf-lx777-77775-aaaca-cai")'
    ```
 
 2. **Link the Dashboard canister to the Evidence canister**
    (Insert the **Evidence Canister ID** here):
    ```bash
-   icp canister call dashboard setEvidenceCanisterId '("aiewf-lx777-77775-aaaca-cai")'
+   icp canister call dashboard setEvidenceCanisterId '("apfqr-gp777-77775-aaacq-cai")'
    ```
 
 3. **Link the Audit canister to the Evidence canister**
    (Insert the **Evidence Canister ID** here):
    ```bash
-   icp canister call audit setEvidenceCanisterId '("aiewf-lx777-77775-aaaca-cai")'
+   icp canister call audit setEvidenceCanisterId '("apfqr-gp777-77775-aaacq-cai")'
    ```
 
 ### Step 5: Register Your Browser Identity

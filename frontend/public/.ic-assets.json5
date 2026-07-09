@@ -2,7 +2,8 @@
   {
     "match": "**/*",
     "headers": {
-      "Cache-Control": "max-age=0"
+      "Cache-Control": "max-age=0",
+      "Cross-Origin-Opener-Policy": "same-origin-allow-popups"
     }
   },
   {
