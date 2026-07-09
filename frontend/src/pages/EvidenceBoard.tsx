@@ -36,9 +36,6 @@ export interface EvidenceRecord {
   deviceMAC: string | null;
   deviceIP: string | null;
   deviceAccountId: string | null;
-  storageLocation: string | null;
-  packagingType: string | null;
-  sealTags: string[];
   dispositionStatus: string;
   dispositionDateTime: string | null;
   dispositionAuthority: string | null;
@@ -49,7 +46,6 @@ export interface EvidenceRecord {
 import { EvidenceCard } from './evidence/EvidenceCard';
 import {
   TransferDialog,
-  UpdateStorageDialog,
   SetDispositionDialog,
   RequestAccessDialog,
   CustodyRequestsDialog
@@ -109,7 +105,6 @@ const EvidenceBoard = () => {
   const [isDetailViewOpen, setIsDetailViewOpen] = useState(false);
   const [isNewEvidenceOpen, setIsNewEvidenceOpen] = useState(false);
   const [isTransferOpen, setIsTransferOpen] = useState(false);
-  const [isStorageOpen, setIsStorageOpen] = useState(false);
   const [isDispositionOpen, setIsDispositionOpen] = useState(false);
   const [isAccessRequestOpen, setIsAccessRequestOpen] = useState(false);
   const [isCustodyRequestsOpen, setIsCustodyRequestsOpen] = useState(false);
@@ -161,9 +156,6 @@ const EvidenceBoard = () => {
         deviceMAC: unwrapMotokoOptional(raw.deviceMAC),
         deviceIP: unwrapMotokoOptional(raw.deviceIP),
         deviceAccountId: unwrapMotokoOptional(raw.deviceAccountId),
-        storageLocation: unwrapMotokoOptional(raw.storageLocation),
-        packagingType: unwrapMotokoOptional(raw.packagingType),
-        sealTags: raw.sealTags || [],
         dispositionStatus: Object.keys(raw.dispositionStatus || {'Active': null})[0],
         dispositionDateTime: parseMotokoTimestamp(unwrapMotokoOptional(raw.dispositionDateTime))?.toLocaleString() || null,
         dispositionAuthority: unwrapMotokoOptional(raw.dispositionAuthority),
@@ -303,25 +295,6 @@ const EvidenceBoard = () => {
     }
   };
 
-  const onStorageConfirm = async (location: string, packaging: string, seals: string[]) => {
-    if (!selectedId) return;
-    setIsActionLoading(true);
-    try {
-      const actor = await getEvidenceActor();
-      const toOptText = (v: string) => v.trim().length === 0 ? [] : [v.trim()];
-      const result = await actor.updateStorageDetails(selectedId, toOptText(location), toOptText(packaging), seals);
-      const updated = Array.isArray(result) ? result[0] : result;
-      if (updated) {
-        setItems(prev => prev.map(item => item.id === selectedId ? updated : item));
-        toast.success("Storage details updated");
-      }
-    } catch (err) {
-      toast.error("Failed to update storage");
-    } finally {
-      setIsActionLoading(false);
-    }
-  };
-
   const onDispositionConfirm = async (status: string, authority: string, method: string) => {
     if (!selectedId) return;
     setIsActionLoading(true);
@@ -433,14 +406,14 @@ const EvidenceBoard = () => {
 
   return (
     <DashboardLayout>
-      <div className="space-y-8 pb-10">
+      <div className="space-y-8 pb-10 max-w-7xl mx-auto w-full px-2 sm:px-4 lg:px-8 pt-4">
         {/* Professional Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1">
-          <div className="space-y-1.5">
-            <h1 className="text-4xl font-extrabold tracking-tight text-foreground/90">
-              Evidence <span className="text-primary italic">Registry</span>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1 mb-8">
+          <div className="flex flex-col gap-1 mb-2">
+            <h1 className="text-3xl font-bold text-slate-900 tracking-tight">
+              Evidence Registry
             </h1>
-            <p className="text-muted-foreground flex items-center gap-2 font-medium">
+            <p className="text-muted-foreground font-medium text-sm flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-primary" />
               Secured Decentralized Forensic Ledger Controlled by Authority
             </p>
@@ -450,12 +423,12 @@ const EvidenceBoard = () => {
               variant="outline"
               onClick={loadEvidence}
               disabled={isLoading}
-              className="rounded-2xl h-12 px-5 border-border/40 bg-card/50 backdrop-blur-xl hover:bg-muted/50 transition-all font-bold text-xs uppercase tracking-widest"
+              className="rounded-xl h-10 px-5 font-bold text-xs uppercase tracking-widest bg-white border border-border/50"
             >
               <RefreshCw className={cn("w-4 h-4 mr-3", isLoading && "animate-spin")} />
               Sync Ledger
             </Button>
-            <Button onClick={() => setIsNewEvidenceOpen(true)} className="rounded-2xl h-12 px-6 shadow-2xl shadow-primary/30 font-bold text-xs uppercase tracking-widest">
+            <Button onClick={() => setIsNewEvidenceOpen(true)} className="rounded-xl h-10 px-6 font-bold text-xs uppercase tracking-widest bg-primary hover:bg-primary/90 text-white shadow-sm border-0">
               <Plus className="w-5 h-5 mr-2" />
               Secure New Evidence
             </Button>
@@ -548,7 +521,6 @@ const EvidenceBoard = () => {
                   aiSummary={aiSummaries[item.id]}
                   onVerify={handleVerify}
                   onTransfer={(id) => { setSelectedId(id); setIsTransferOpen(true); }}
-                  onUpdateStorage={(id) => { setSelectedId(id); setIsStorageOpen(true); }}
                   onSetDisposition={(id) => { setSelectedId(id); setIsDispositionOpen(true); }}
                   onDownload={handleDownload}
                   onShowQR={(id) => { setViewingQrId(id); setIsSidePanelOpen(true); }}
@@ -610,17 +582,6 @@ const EvidenceBoard = () => {
           onOpenChange={setIsTransferOpen}
           onConfirm={onTransferConfirm}
           isLoading={isActionLoading}
-        />
-        <UpdateStorageDialog
-          open={isStorageOpen}
-          onOpenChange={setIsStorageOpen}
-          onConfirm={onStorageConfirm}
-          isLoading={isActionLoading}
-          initialData={selectedItem ? {
-            location: selectedItem.storageLocation || "",
-            packaging: selectedItem.packagingType || "",
-            seals: selectedItem.sealTags || []
-          } : undefined}
         />
         <SetDispositionDialog
           open={isDispositionOpen}

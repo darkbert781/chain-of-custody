@@ -1,74 +1,39 @@
-To test the deployed canisters on your local ICP network, you can interact with them directly via the browser using the Candid UI or the command line.
+### STEP 1: Start Fresh & Deploy Backend
+Run these commands in your terminal to completely reset and deploy the backend:
+```bash
+icp network stop
+rm -rf .icp/
+icp network start -d
+icp deploy
+```
 
-Follow these steps to manually deploy, link, and authenticate your backend canisters:
+### STEP 2: Update the Frontend
+1. Look at the terminal output from the `icp deploy` command to find your NEW Canister IDs.
+2. Open `frontend/.env.local` and replace the old IDs with the new ones.
+3. Deploy the frontend:
+```bash
+icp deploy frontend
+```
 
-### Step 1: Start Network and Deploy Canisters
-Open a terminal in WSL (Ubuntu) at the project root (`\chain-of-custody\`) and run the following commands:
-
-1. **Start the local network** in the background:
-   ```bash
-   icp network start -d
-   ```
-   *(Note: If you want to start completely fresh, run `icp network stop` and `rm -rf .icp/` before starting)*
-
-2. **Deploy the canisters**:
-   ```bash
-   icp deploy
-   ```
-
-### Step 2: Update Frontend Environment Variables
-At the very end of the `icp deploy` output, you will see a list of your deployed canisters and their IDs (e.g., `a5dhi-k7777-77775-aaabq-cai`). 
-
-1. Open `frontend/.env.local` and replace the old IDs with the new ones.
-2. **Redeploy the frontend** so it bakes in the new IDs:
-   ```bash
-   icp deploy frontend
-   ```
-
-### Step 3: Create a CLI Admin Identity
-The ICP CLI requires a non-anonymous identity to call canister methods.
-In WSL, the system keyring is unavailable, so use `--storage plaintext`:
-
+### STEP 3: Setup your Admin Profile
+Run this to ensure you have an admin CLI identity:
 ```bash
 icp identity new admin --storage plaintext
 icp identity default admin
 ```
-*(Note: If it says `Error: identity 'admin' already exists`, that's completely fine! You already created it previously. Just run `icp identity default admin` to make sure you are using it).*
+*(If it says the identity already exists, that is fine. Move to Step 4).*
 
-### Step 4: Link the Canister IDs Manually
-Because the canister IDs are no longer hardcoded (for security), you must manually link the `evidence`, `audit`, and `dashboard` canisters together after deployment.
+### STEP 4: Link the Canisters
+Replace `<EVIDENCE_ID>`, `<AUDIT_ID>`, and `<DASHBOARD_ID>` with your exact IDs from Step 2, then run these three commands:
 
-Run these commands in your terminal (make sure to use your **actual** canister IDs):
-
-1. **Link the Evidence canister to the Audit canister**
-   (Insert the **Audit Canister ID** here):
-   ```bash
-   icp canister call evidence setAuditCanisterId '("aiewf-lx777-77775-aaaca-cai")'
-   ```
-
-2. **Link the Dashboard canister to the Evidence canister**
-   (Insert the **Evidence Canister ID** here):
-   ```bash
-   icp canister call dashboard setEvidenceCanisterId '("apfqr-gp777-77775-aaacq-cai")'
-   ```
-
-3. **Link the Audit canister to the Evidence canister**
-   (Insert the **Evidence Canister ID** here):
-   ```bash
-   icp canister call audit setEvidenceCanisterId '("apfqr-gp777-77775-aaacq-cai")'
-   ```
-
-### Step 5: Register Your Browser Identity
-The smart contract assigns the `#Admin` role to the *first* person who registers.
-
-1. Open the frontend URL in your browser: `http://frontend.local.localhost:8000/`
-2. Click **Login** and create/use an Internet Identity.
-3. Fill out the registration form in the dashboard. You will be automatically registered as an `Admin`!
-
-Now, you can accept and promote any other colleagues who register on the platform.
-
-### Stopping the Network
-When you're done testing for the day:
 ```bash
-icp network stop
+icp canister call <EVIDENCE_ID> setAuditCanisterId '("<AUDIT_ID>")'
+icp canister call <DASHBOARD_ID> setEvidenceCanisterId '("<EVIDENCE_ID>")'
+icp canister call <AUDIT_ID> setEvidenceCanisterId '("<EVIDENCE_ID>")'
 ```
+
+### STEP 5: Login & Register
+1. Open your browser to `http://frontend.local.localhost:8000/`
+2. Hard refresh your page (Ctrl + Shift + R).
+3. Click **Login**.
+4. Fill out the "Register user" form. You will automatically be assigned the Admin role.

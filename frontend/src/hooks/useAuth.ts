@@ -13,15 +13,9 @@ export const useAuth = () => {
 
   const logAuditEvent = useCallback(
     async (eventType: string, principalText: string | null, details: string) => {
-      try {
-        const auditActor = await getAuditActor();
-        const principal = principalText
-          ? Principal.fromText(principalText)
-          : Principal.anonymous();
-        await auditActor.logEvent(eventType, principal, [], details);
-      } catch (err) {
-        console.error('Failed to log audit event', err);
-      }
+      // The frontend is unauthorized to write directly to the immutable audit log.
+      // All auditing is securely handled by the Evidence Canister backend.
+      console.log(`[Frontend Audit Placeholder] ${eventType}: ${details}`);
     },
     [],
   );

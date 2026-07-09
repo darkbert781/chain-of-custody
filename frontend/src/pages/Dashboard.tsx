@@ -27,7 +27,7 @@ export default function Dashboard() {
         
         const [sysStats, auditLogs, evidenceList] = await Promise.all([
           evidenceActor.getStatistics() as any,
-          auditActor.getAuditLogs([], [], [100]) as any,
+          auditActor.getAuditLogs([], [], [100n]) as any,
           evidenceActor.listEvidence() as any
         ]);
 

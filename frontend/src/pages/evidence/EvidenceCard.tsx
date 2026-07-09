@@ -328,13 +328,7 @@ export function EvidenceCard({
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-4 border-t border-border/10">
                         {/* Technical Specs: Row style */}
                         <div className="flex flex-wrap items-center gap-6">
-                            <div className="flex items-center gap-2">
-                                <MapPin className="w-4 h-4 text-primary/40" />
-                                <div className="flex flex-col">
-                                    <span className="text-[9px] text-muted-foreground uppercase font-black tracking-widest">Location</span>
-                                    <span className="text-[11px] font-bold text-foreground">{evidence.storageLocation || "N/A"}</span>
-                                </div>
-                            </div>
+
                             <div className="flex items-center gap-2">
                                 <History className="w-4 h-4 text-primary/40" />
                                 <div className="flex flex-col">

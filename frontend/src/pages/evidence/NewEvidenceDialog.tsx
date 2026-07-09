@@ -30,7 +30,6 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
         tags: '',
         deviceMAC: '',
         deviceIP: '',
-        collectionLocation: '',
         legalAuthority: ''
     });
 
@@ -62,42 +61,38 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
 
             const tagsArray = formData.tags.split(',').map(t => t.trim()).filter(t => t.length > 0);
 
-            // Create metadata
-            const metadata = {
-                caseNumber: formData.caseNumber,
-                description: formData.description,
-                evidenceType: file.type.startsWith('image/') ? 'Image' : 'Document',
-                fileSize: BigInt(file.size),
-                mimeType: file.type || 'application/octet-stream',
-                hash: hashHex,
-                tags: tagsArray,
-                collectorName: [],
-                collectorRole: [],
-                collectionDateTime: [],
-                collectionLocation: formData.collectionLocation ? [formData.collectionLocation] : [],
-                legalAuthority: formData.legalAuthority ? [formData.legalAuthority] : [],
-                deviceSerial: [],
-                deviceIMEI: [],
-                deviceMAC: formData.deviceMAC ? [formData.deviceMAC] : [],
-                deviceIP: formData.deviceIP ? [formData.deviceIP] : [],
-                deviceAccountId: [],
-                storageLocation: [],
-                packagingType: [],
-                sealTags: []
-            };
-
-            const result = await actor.createEvidence(metadata, byteArray);
+            const result = await actor.createEvidenceAdvanced(
+                formData.caseNumber,
+                formData.description,
+                file.type.startsWith('image/') ? 'Image' : 'Document',
+                tagsArray,
+                byteArray,
+                file.type || 'application/octet-stream',
+                [], // collectorName
+                [], // collectorRole
+                [], // collectionDateTime
+                [], // collectionLocation
+                formData.legalAuthority ? [formData.legalAuthority] : [],
+                [], // deviceSerial
+                [], // deviceIMEI
+                formData.deviceMAC ? [formData.deviceMAC] : [],
+                formData.deviceIP ? [formData.deviceIP] : [],
+                [], // deviceAccountId
+                [], // storageLocation
+                [], // packagingType
+                []  // sealTags
+            );
             
-            if ('ok' in result) {
+            if (result && (result as any).id) {
                 toast.success("Evidence secured on blockchain!");
                 onSuccess();
                 onOpenChange(false);
                 setFile(null);
                 setFormData({
-                    caseNumber: '', description: '', tags: '', deviceMAC: '', deviceIP: '', collectionLocation: '', legalAuthority: ''
+                    caseNumber: '', description: '', tags: '', deviceMAC: '', deviceIP: '', legalAuthority: ''
                 });
             } else {
-                throw new Error(result.err);
+                throw new Error("Creation failed, check console");
             }
 
         } catch (error: any) {

@@ -21,7 +21,7 @@ export default function Analytics() {
         
         const [sysStats, auditLogs, evidenceList] = await Promise.all([
           evidenceActor.getStatistics() as any,
-          auditActor.getAuditLogs([], [], [200]) as any,
+          auditActor.getAuditLogs([], [], [200n]) as any,
           evidenceActor.listEvidence() as any
         ]);
 

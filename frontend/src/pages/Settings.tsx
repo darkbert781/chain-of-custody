@@ -152,45 +152,54 @@ const Settings = () => {
 
   return (
     <DashboardLayout>
-      <div className="max-w-xl space-y-6">
-        <h1 className="text-2xl font-semibold">User Profile</h1>
-        <p className="text-sm text-muted-foreground">
-          Register your user profile so that your Internet Identity principal is associated with a role in the chain-of-custody system.
-        </p>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="name">Full name</Label>
-            <Input
-              id="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Jane Doe"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="department">Department or unit</Label>
-            <Textarea
-              id="department"
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
-              placeholder="Digital Forensics Unit"
-              rows={2}
-            />
-          </div>
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Registering...' : 'Register user'}
-          </Button>
-        </form>
+      <div className="space-y-8 pb-10 max-w-7xl mx-auto w-full px-2 sm:px-4 lg:px-8 pt-4">
+        <div className="flex flex-col gap-1 mb-8">
+          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">
+            User Profile & Settings
+          </h1>
+          <p className="text-muted-foreground font-medium text-sm">
+            Register your user profile so that your Internet Identity principal is associated with a role in the chain-of-custody system.
+          </p>
+        </div>
+        <div className="max-w-xl space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="name">Full name</Label>
+              <Input
+                id="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Jane Doe"
+                className="h-12 rounded-xl bg-muted/30 border-none focus:ring-1 focus:ring-primary/40 transition-all"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="department">Department or unit</Label>
+              <Textarea
+                id="department"
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+                placeholder="Digital Forensics Unit"
+                rows={2}
+                className="rounded-xl bg-muted/30 border-none focus:ring-1 focus:ring-primary/40 transition-all"
+              />
+            </div>
+            <Button type="submit" disabled={isSubmitting} className="rounded-xl h-12 px-8 font-bold tracking-widest uppercase">
+              {isSubmitting ? 'Registering...' : 'Register user'}
+            </Button>
+          </form>
+        </div>
+
         {isAdmin && (
-          <div className="pt-8 border-t border-border/50 space-y-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-lg font-semibold">Admin: User Management</h2>
-                <p className="text-xs text-muted-foreground">
-                  Load and manage registered users. Only admins can successfully approve users; others will see permission errors.
+          <div className="pt-10 border-t border-border/50 space-y-6">
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between mb-8">
+              <div className="flex flex-col gap-1">
+                <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Admin: User Management</h1>
+                <p className="text-muted-foreground font-medium text-sm">
+                  Load and manage registered users. Only admins can successfully approve users.
                 </p>
               </div>
-              <Button variant="outline" size="sm" onClick={loadUsers} disabled={isLoadingUsers}>
+              <Button onClick={loadUsers} disabled={isLoadingUsers} className="rounded-xl h-10 px-6 font-bold tracking-widest uppercase">
                 {isLoadingUsers ? 'Loading...' : 'Load users'}
               </Button>
             </div>

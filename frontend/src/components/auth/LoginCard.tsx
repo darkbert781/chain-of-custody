@@ -76,30 +76,16 @@ export const LoginCard = () => {
       initial={{ opacity: 0, y: 24, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-      className="w-full max-w-md mx-auto"
+      className="w-full max-w-sm mx-auto"
     >
-      <div className="relative rounded-[2.5rem] border border-white/5 bg-neutral-900/40 dark:bg-card/40 backdrop-blur-[40px] shadow-[0_32px_64px_-16px_rgba(0,0,0,0.3)] overflow-hidden p-10 sm:p-14 flex flex-col items-center gap-0 group">
-
-        {/* Animated Accent Glows */}
-        <div className="absolute top-0 right-0 w-64 h-64 bg-primary/10 rounded-full blur-[80px] -mr-32 -mt-16 group-hover:bg-primary/20 transition-all duration-700 pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-64 h-64 bg-violet-500/5 rounded-full blur-[80px] -ml-32 -mb-16 pointer-events-none" />
-
-        {/* Floating Icon */}
-        <motion.div
-          animate={{ y: [0, -8, 0] }}
-          transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-          className="relative mb-8 w-20 h-20 rounded-[2rem] bg-gradient-to-br from-primary/20 via-primary/5 to-transparent border border-primary/20 flex items-center justify-center shadow-inner"
-        >
-          <ShieldCheck className="w-10 h-10 text-primary" />
-          <div className="absolute inset-0 rounded-[2rem] bg-primary/5 blur-xl group-hover:bg-primary/10 transition-colors" />
-        </motion.div>
+      <div className="relative rounded-3xl border border-neutral-200 bg-white shadow-xl overflow-hidden p-8 flex flex-col items-center gap-0">
 
         {/* Header Section */}
-        <div className="text-center mb-8 relative z-10">
-          <h2 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight text-white mb-3">
+        <div className="text-center mb-6 relative z-10">
+          <h2 className="font-heading text-2xl font-bold tracking-tight text-ink mb-2">
             {authStatus === 'registering' ? 'Complete Profile' : ''}
           </h2>
-          <p className="text-sm sm:text-base text-neutral-400 max-w-[300px] mx-auto leading-relaxed font-medium">
+          <p className="text-sm text-ink/60 max-w-[280px] mx-auto leading-relaxed">
             {authStatus === 'registering'
               ? 'Tell us who you are to begin your secure session.'
               : ''}
@@ -119,14 +105,13 @@ export const LoginCard = () => {
                 <Button
                   onClick={handleInternetIdentityLogin}
                   disabled={isLoading}
-                  className="w-full h-14 relative overflow-hidden group/btn font-bold text-sm rounded-2xl bg-white text-black hover:bg-neutral-100 shadow-[0_10px_30px_-10px_rgba(255,255,255,0.2)] border-0 transition-all hover:-translate-y-1 active:translate-y-0"
+                  className="w-full h-12 relative overflow-hidden group/btn font-semibold text-sm rounded-xl bg-electric text-white hover:bg-electric/90 shadow-md border-0 transition-all hover:-translate-y-0.5"
                 >
-                  <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent -translate-x-full group-hover/btn:translate-x-full transition-transform duration-1000 ease-in-out pointer-events-none" />
-                  <span className="relative z-10 flex items-center justify-center gap-3">
+                  <span className="relative z-10 flex items-center justify-center gap-2">
                     {isLoading ? (
-                      <Loader2 className="w-5 h-5 animate-spin opacity-80" />
+                      <Loader2 className="w-4 h-4 animate-spin" />
                     ) : (
-                      <Fingerprint className="w-5 h-5 opacity-80" />
+                      <Fingerprint className="w-4 h-4" />
                     )}
                     Continue with Internet Identity
                   </span>
@@ -139,10 +124,10 @@ export const LoginCard = () => {
                 key="checking"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                className="flex flex-col items-center gap-4 py-8"
+                className="flex flex-col items-center gap-3 py-6"
               >
-                <Loader2 className="w-10 h-10 text-primary animate-spin" />
-                <p className="text-sm font-bold text-primary uppercase tracking-widest animate-pulse">
+                <Loader2 className="w-8 h-8 text-electric animate-spin" />
+                <p className="text-xs font-bold text-electric uppercase tracking-widest animate-pulse">
                   Verifying Identity...
                 </p>
               </motion.div>
@@ -155,30 +140,30 @@ export const LoginCard = () => {
                 animate={{ opacity: 1, y: 0 }}
                 className="space-y-4"
               >
-                <div className="space-y-2">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 ml-1">Full Name</label>
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-ink/60 ml-1">Full Name</label>
                   <input
                     type="text"
                     value={regData.name}
                     onChange={(e) => setRegData(prev => ({ ...prev, name: e.target.value }))}
-                    className="w-full h-12 bg-white/5 border border-white/10 rounded-xl px-4 text-white text-sm outline-none focus:border-primary/50 transition-colors"
+                    className="w-full h-11 bg-neutral-50 border border-neutral-200 rounded-lg px-4 text-ink text-sm outline-none focus:border-electric focus:ring-1 focus:ring-electric/30 transition-all"
                     placeholder="Enter your full name"
                   />
                 </div>
-                <div className="space-y-2">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 ml-1">Department</label>
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-ink/60 ml-1">Department</label>
                   <input
                     type="text"
                     value={regData.department}
                     onChange={(e) => setRegData(prev => ({ ...prev, department: e.target.value }))}
-                    className="w-full h-12 bg-white/5 border border-white/10 rounded-xl px-4 text-white text-sm outline-none focus:border-primary/50 transition-colors"
+                    className="w-full h-11 bg-neutral-50 border border-neutral-200 rounded-lg px-4 text-ink text-sm outline-none focus:border-electric focus:ring-1 focus:ring-electric/30 transition-all"
                     placeholder="e.g. Cyber Crimes Unit"
                   />
                 </div>
                 <Button
                   onClick={handleRegister}
                   disabled={isLoading}
-                  className="w-full h-12 bg-primary text-white font-bold rounded-xl mt-2 hover:bg-primary/90 transition-all"
+                  className="w-full h-11 bg-electric text-white font-semibold rounded-lg mt-2 hover:bg-electric/90 shadow-sm transition-all"
                 >
                   {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Create Official Profile'}
                 </Button>

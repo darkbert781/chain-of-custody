@@ -37,13 +37,15 @@ interface AuditLog {
 }
 
 const EVENT_CONFIG: Record<string, { icon: any; color: string; bg: string }> = {
-  'Submission': { icon: Plus, color: 'text-success', bg: 'bg-success/10' },
-  'TransferRequested': { icon: ArrowRightLeft, color: 'text-primary', bg: 'bg-primary/10' },
-  'TransferAccepted': { icon: ShieldCheck, color: 'text-success', bg: 'bg-success/10' },
-  'UpdateStorage': { icon: Package, color: 'text-warning', bg: 'bg-warning/10' },
-  'SetDisposition': { icon: History, color: 'text-muted-foreground', bg: 'bg-muted' },
-  'IntegrityCheck': { icon: ShieldCheck, color: 'text-primary', bg: 'bg-primary/10' },
+  'Submission': { icon: Plus, color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
+  'TransferRequested': { icon: ArrowRightLeft, color: 'text-blue-500', bg: 'bg-blue-500/10' },
+  'TransferAccepted': { icon: ShieldCheck, color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
+  'SetDisposition': { icon: History, color: 'text-slate-500', bg: 'bg-slate-500/10' },
+  'IntegrityCheck': { icon: ShieldCheck, color: 'text-blue-500', bg: 'bg-blue-500/10' },
   'AISummary': { icon: BrainCircuit, color: 'text-purple-500', bg: 'bg-purple-500/10' },
+  'UserRegistration': { icon: UserIcon, color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
+  'UserLogin': { icon: UserIcon, color: 'text-blue-500', bg: 'bg-blue-500/10' },
+  'AccessDenied': { icon: ShieldCheck, color: 'text-red-500', bg: 'bg-red-500/10' },
 };
 
 const AuditTrail = () => {
@@ -66,7 +68,7 @@ const AuditTrail = () => {
       const result: any = await auditActor.getAuditLogs(
         fromTs === null ? [] : [fromTs],
         toTs === null ? [] : [toTs],
-        Number.isNaN(limitNum) ? [] : [limitNum],
+        Number.isNaN(limitNum) ? [] : [BigInt(limitNum)],
       );
       
       // Normalize raw Motoko data into standard TypeScript interface
@@ -123,14 +125,14 @@ const AuditTrail = () => {
 
   return (
     <DashboardLayout>
-      <div className="space-y-8 pb-12">
+      <div className="space-y-8 pb-10 max-w-7xl mx-auto w-full px-2 sm:px-4 lg:px-8 pt-4">
         {/* Professional Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1">
-          <div className="space-y-1.5">
-            <h1 className="text-4xl font-extrabold tracking-tight text-foreground/90">
-              Audit <span className="text-primary italic">Trail</span>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1 mb-8">
+          <div className="flex flex-col gap-1 mb-2">
+            <h1 className="text-3xl font-bold text-slate-900 tracking-tight">
+              Audit Trail
             </h1>
-            <p className="text-muted-foreground flex items-center gap-2 font-medium">
+            <p className="text-muted-foreground font-medium text-sm flex items-center gap-2">
               <Terminal className="w-4 h-4 text-primary" />
               Immutable visual timeline of all authorized operations on the ForensicChain network.
             </p>
@@ -139,7 +141,7 @@ const AuditTrail = () => {
             <Button
               variant="outline"
               onClick={handleExport}
-              className="rounded-2xl h-12 px-5 border-border/40 bg-card/50 backdrop-blur-xl hover:bg-muted/50 transition-all font-bold text-xs uppercase tracking-widest"
+              className="rounded-xl h-10 px-5 font-bold text-xs uppercase tracking-widest bg-white border border-border/50"
             >
               <Download className="w-4 h-4 mr-3" />
               Export Protocol
@@ -147,7 +149,7 @@ const AuditTrail = () => {
             <Button
               onClick={loadLogs}
               disabled={isLoading}
-              className="rounded-2xl h-12 px-6 shadow-2xl shadow-primary/30 font-bold text-xs uppercase tracking-widest"
+              className="rounded-xl h-10 px-6 font-bold text-xs uppercase tracking-widest bg-primary hover:bg-primary/90 text-white shadow-sm border-0"
             >
               <RefreshCw className={cn("w-4 h-4 mr-3", isLoading && "animate-spin")} />
               Sync Ledger

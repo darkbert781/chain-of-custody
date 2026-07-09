@@ -35,7 +35,9 @@ let authClientPromise: Promise<AuthClient> | null = null;
 
 const getAuthClient = async (): Promise<AuthClient> => {
   if (!authClientPromise) {
-    authClientPromise = AuthClient.create();
+    authClientPromise = AuthClient.create({
+      idleOptions: { disableIdle: true, disableDefaultIdleCallback: true }
+    });
   }
   return authClientPromise;
 };

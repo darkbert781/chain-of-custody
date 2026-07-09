@@ -118,7 +118,6 @@ export function EvidenceDetailView({
                                         <MapPin className="w-4 h-4" /> Collection Origin
                                     </h4>
                                     <div className="space-y-1 text-sm">
-                                        <p><span className="text-muted-foreground">Location:</span> {evidence.collectionLocation || 'N/A'}</p>
                                         <p><span className="text-muted-foreground">Authority:</span> {evidence.legalAuthority || 'N/A'}</p>
                                         <p><span className="text-muted-foreground">Collector:</span> {evidence.collectorName || 'N/A'}</p>
                                     </div>
