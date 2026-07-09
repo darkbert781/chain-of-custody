@@ -127,6 +127,8 @@ const evidenceIdlFactory = ({ IDL }: any) => {
     dispositionDateTime: IDL.Opt(Timestamp),
     dispositionAuthority: IDL.Opt(IDL.Text),
     dispositionMethod: IDL.Opt(IDL.Text),
+    deletionRequestedBy: IDL.Opt(IDL.Principal),
+    deletionRequestedAt: IDL.Opt(Timestamp),
   });
 
   const CustodyRecord = IDL.Record({
@@ -170,10 +172,18 @@ const evidenceIdlFactory = ({ IDL }: any) => {
     Rejected: IDL.Null,
   });
 
+  const AccessRequestType = IDL.Variant({
+    Download: IDL.Null,
+    Custody: IDL.Null,
+  });
+
   const AccessRequest = IDL.Record({
     id: IDL.Text,
     evidenceId: IDL.Text,
+    requestType: AccessRequestType,
     requester: IDL.Principal,
+    requesterName: IDL.Text,
+    requesterDepartment: IDL.Text,
     justification: IDL.Text,
     status: AccessRequestStatus,
     requestedAt: Timestamp,
@@ -258,6 +268,11 @@ const evidenceIdlFactory = ({ IDL }: any) => {
     listPendingAccessRequests: IDL.Func([], [IDL.Vec(AccessRequest)], ['query']),
     getMyAccessRequests: IDL.Func([IDL.Principal], [IDL.Vec(AccessRequest)], ['query']),
     resolveAccessRequest: IDL.Func([IDL.Text, IDL.Bool], [], []),
+    requestCustody: IDL.Func([IDL.Text, IDL.Text], [IDL.Text], []),
+    getCustodyRequests: IDL.Func([IDL.Text], [IDL.Vec(AccessRequest)], ['query']),
+    requestDeletion: IDL.Func([IDL.Text], [IDL.Opt(EvidenceMetadata)], []),
+    confirmDeletion: IDL.Func([IDL.Text], [IDL.Bool], []),
+    rejectDeletion: IDL.Func([IDL.Text], [IDL.Opt(EvidenceMetadata)], []),
     acceptTransfer: IDL.Func([IDL.Text], [IDL.Opt(CustodyRecord)], []),
     rejectTransfer: IDL.Func([IDL.Text, IDL.Text], [IDL.Opt(CustodyRecord)], []),
   });

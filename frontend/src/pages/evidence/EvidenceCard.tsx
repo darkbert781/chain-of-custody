@@ -43,6 +43,7 @@ import { cn } from "@/lib/utils";
 import { chatWithEvidence } from "@/lib/gemini";
 import { toast } from "sonner";
 
+import { useAuthStore } from "@/stores/authStore";
 import { EvidenceRecord } from "./Evidence";
 
 interface EvidenceCardProps {
@@ -55,6 +56,11 @@ interface EvidenceCardProps {
     onShowQR: (id: string) => void;
     onAISummary: (id: string) => void;
     onViewDetail: (id: string) => void;
+    onRequestDeletion: (id: string) => void;
+    onConfirmDeletion: (id: string) => void;
+    onRejectDeletion: (id: string) => void;
+    onRequestCustody: (id: string) => void;
+    onViewCustodyRequests: (id: string) => void;
     aiSummary?: string;
 }
 
@@ -90,8 +96,17 @@ export function EvidenceCard({
     onShowQR,
     onAISummary,
     onViewDetail,
+    onRequestDeletion,
+    onConfirmDeletion,
+    onRejectDeletion,
+    onRequestCustody,
+    onViewCustodyRequests,
     aiSummary,
 }: EvidenceCardProps) {
+    const { user } = useAuthStore();
+    const isCurrentUserCustodian = user?.principal === evidence.currentCustodian;
+    const isCurrentUserCreator = user?.principal === evidence.owner;
+    
     const [isChatOpen, setIsChatOpen] = React.useState(false);
     const [chatInput, setChatInput] = React.useState("");
     const [messages, setMessages] = React.useState<{ role: 'user' | 'model', text: string }[]>([]);
@@ -205,8 +220,13 @@ export function EvidenceCard({
                 <div className="flex-1 p-6 flex flex-col justify-between">
                     <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
                         <div className="flex-1 min-w-0">
-                            <h3 className="text-lg font-bold text-foreground leading-tight tracking-tight mb-2 group-hover:text-primary transition-colors duration-300">
+                            <h3 className="text-lg font-bold text-foreground leading-tight tracking-tight mb-2 group-hover:text-primary transition-colors duration-300 flex items-center gap-3">
                                 Case File: {evidence.caseNumber}
+                                {evidence.deletionRequestedBy && (
+                                    <Badge variant="destructive" className="animate-pulse shadow-[0_0_15px_rgba(239,68,68,0.4)]">
+                                        Pending Deletion
+                                    </Badge>
+                                )}
                             </h3>
                             {/* Clamped Description */}
                             <p className="text-[13px] text-muted-foreground leading-relaxed line-clamp-2 mb-4 font-medium opacity-80">
@@ -239,14 +259,43 @@ export function EvidenceCard({
                                 <DropdownMenuContent align="end" className="w-60 rounded-2xl border-border/40 shadow-2xl backdrop-blur-xl">
                                     <DropdownMenuLabel className="text-xs text-muted-foreground font-bold uppercase tracking-widest px-4 py-3">Operations</DropdownMenuLabel>
                                     <DropdownMenuSeparator className="bg-border/30" />
+                                    
+                                    {isCurrentUserCustodian && evidence.deletionRequestedBy && (
+                                        <>
+                                            <DropdownMenuItem onClick={() => onConfirmDeletion(evidence.id)} className="rounded-xl mx-1 py-2.5 focus:bg-destructive/10 transition-colors cursor-pointer text-destructive">
+                                                <CheckCircle2 className="mr-3 h-4 w-4" />
+                                                <span className="text-sm font-bold">Confirm Deletion</span>
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem onClick={() => onRejectDeletion(evidence.id)} className="rounded-xl mx-1 py-2.5 focus:bg-muted transition-colors cursor-pointer text-muted-foreground">
+                                                <AlertCircle className="mr-3 h-4 w-4" />
+                                                <span className="text-sm font-semibold">Reject Deletion</span>
+                                            </DropdownMenuItem>
+                                            <DropdownMenuSeparator className="bg-border/30" />
+                                        </>
+                                    )}
+
                                     <DropdownMenuItem onClick={() => onVerify(evidence.id)} className="rounded-xl mx-1 py-2.5 focus:bg-primary/5 transition-colors cursor-pointer">
                                         <ShieldCheck className="mr-3 h-4 w-4 text-primary" />
                                         <span className="text-sm font-semibold">Verify Integrity</span>
                                     </DropdownMenuItem>
-                                    <DropdownMenuItem onClick={() => onTransfer(evidence.id)} className="rounded-xl mx-1 py-2.5 focus:bg-blue-500/5 transition-colors cursor-pointer">
-                                        <ArrowRightLeft className="mr-3 h-4 w-4 text-blue-500" />
-                                        <span className="text-sm font-semibold">Transfer Custody</span>
-                                    </DropdownMenuItem>
+
+                                    {isCurrentUserCustodian ? (
+                                        <>
+                                            <DropdownMenuItem onClick={() => onTransfer(evidence.id)} className="rounded-xl mx-1 py-2.5 focus:bg-blue-500/5 transition-colors cursor-pointer">
+                                                <ArrowRightLeft className="mr-3 h-4 w-4 text-blue-500" />
+                                                <span className="text-sm font-semibold">Transfer Custody</span>
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem onClick={() => onViewCustodyRequests(evidence.id)} className="rounded-xl mx-1 py-2.5 focus:bg-blue-500/5 transition-colors cursor-pointer">
+                                                <MoreVertical className="mr-3 h-4 w-4 text-blue-500" />
+                                                <span className="text-sm font-semibold">View Custody Requests</span>
+                                            </DropdownMenuItem>
+                                        </>
+                                    ) : (
+                                        <DropdownMenuItem onClick={() => onRequestCustody(evidence.id)} className="rounded-xl mx-1 py-2.5 focus:bg-blue-500/5 transition-colors cursor-pointer">
+                                            <ArrowRightLeft className="mr-3 h-4 w-4 text-blue-500" />
+                                            <span className="text-sm font-semibold">Request Custody</span>
+                                        </DropdownMenuItem>
+                                    )}
                                     <DropdownMenuItem onClick={() => onUpdateStorage(evidence.id)} className="rounded-xl mx-1 py-2.5 focus:bg-orange-500/5 transition-colors cursor-pointer">
                                         <Package className="mr-3 h-4 w-4 text-orange-500" />
                                         <span className="text-sm font-semibold">Update Storage</span>
@@ -260,6 +309,17 @@ export function EvidenceCard({
                                         <Share2 className="mr-3 h-4 w-4 text-muted-foreground" />
                                         <span className="text-sm font-semibold">Label & Sharing</span>
                                     </DropdownMenuItem>
+                                    
+                                    {/* Request Deletion for Creator */}
+                                    {isCurrentUserCreator && !evidence.deletionRequestedBy && (
+                                        <>
+                                            <DropdownMenuSeparator className="bg-border/30" />
+                                            <DropdownMenuItem onClick={() => onRequestDeletion(evidence.id)} className="rounded-xl mx-1 py-2.5 focus:bg-red-500/10 transition-colors cursor-pointer text-red-500">
+                                                <Trash2 className="mr-3 h-4 w-4" />
+                                                <span className="text-sm font-semibold">Request Deletion</span>
+                                            </DropdownMenuItem>
+                                        </>
+                                    )}
                                 </DropdownMenuContent>
                             </DropdownMenu>
                         </div>

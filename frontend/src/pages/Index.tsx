@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Fingerprint, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import { LoginCard } from '@/components/auth/LoginCard';
 
 const RingScene = React.lazy(() => import('@/components/hero/RingScene'));
 
@@ -196,6 +197,23 @@ export default function Index() {
         </div>
 
       </main>
+
+      {/* Auth Modal Overlay */}
+      <AnimatePresence>
+        {(authStatus === 'registering' || authStatus === 'awaiting_approval') && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-white/40 backdrop-blur-xl p-4"
+          >
+            <div className="relative w-full max-w-[420px] shadow-2xl rounded-3xl overflow-hidden border border-border/20">
+              <LoginCard />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
     </div>
   );
 }

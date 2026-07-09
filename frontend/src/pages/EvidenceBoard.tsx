@@ -43,13 +43,16 @@ export interface EvidenceRecord {
   dispositionDateTime: string | null;
   dispositionAuthority: string | null;
   dispositionMethod: string | null;
+  deletionRequestedBy: string | null;
+  deletionRequestedAt: string | null;
 }
 import { EvidenceCard } from './evidence/EvidenceCard';
 import {
   TransferDialog,
   UpdateStorageDialog,
   SetDispositionDialog,
-  RequestAccessDialog
+  RequestAccessDialog,
+  CustodyRequestsDialog
 } from './evidence/EvidenceDialogs';
 import { EvidenceDetailView } from './evidence/EvidenceDetailView';
 import { NewEvidenceDialog } from './evidence/NewEvidenceDialog';
@@ -109,6 +112,8 @@ const EvidenceBoard = () => {
   const [isStorageOpen, setIsStorageOpen] = useState(false);
   const [isDispositionOpen, setIsDispositionOpen] = useState(false);
   const [isAccessRequestOpen, setIsAccessRequestOpen] = useState(false);
+  const [isCustodyRequestsOpen, setIsCustodyRequestsOpen] = useState(false);
+  const [pendingCustodyRequests, setPendingCustodyRequests] = useState<any[]>([]);
   const [isActionLoading, setIsActionLoading] = useState(false);
 
   // Other States
@@ -162,7 +167,9 @@ const EvidenceBoard = () => {
         dispositionStatus: Object.keys(raw.dispositionStatus || {'Active': null})[0],
         dispositionDateTime: parseMotokoTimestamp(unwrapMotokoOptional(raw.dispositionDateTime))?.toLocaleString() || null,
         dispositionAuthority: unwrapMotokoOptional(raw.dispositionAuthority),
-        dispositionMethod: unwrapMotokoOptional(raw.dispositionMethod)
+        dispositionMethod: unwrapMotokoOptional(raw.dispositionMethod),
+        deletionRequestedBy: unwrapMotokoOptional(raw.deletionRequestedBy) ? parsePrincipalToString(unwrapMotokoOptional(raw.deletionRequestedBy)) : null,
+        deletionRequestedAt: parseMotokoTimestamp(unwrapMotokoOptional(raw.deletionRequestedAt))?.toLocaleString() || null,
       }));
       
       setItems(normalized);
@@ -216,6 +223,64 @@ const EvidenceBoard = () => {
       });
     } finally {
       setVerifyingId(null);
+    }
+  };
+
+  const handleRequestDeletion = async (id: string) => {
+    try {
+      const actor = await getEvidenceActor();
+      await actor.requestDeletion(id);
+      toast.success('Deletion requested', { description: 'Awaiting custodian confirmation.' });
+      loadEvidence();
+    } catch (err) {
+      toast.error('Request failed', { description: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleConfirmDeletion = async (id: string) => {
+    try {
+      const actor = await getEvidenceActor();
+      await actor.confirmDeletion(id);
+      toast.success('Evidence deleted', { description: 'Record permanently removed from ledger.' });
+      loadEvidence();
+    } catch (err) {
+      toast.error('Deletion failed', { description: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleRejectDeletion = async (id: string) => {
+    try {
+      const actor = await getEvidenceActor();
+      await actor.rejectDeletion(id);
+      toast.success('Deletion rejected', { description: 'The record remains intact.' });
+      loadEvidence();
+    } catch (err) {
+      toast.error('Rejection failed', { description: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleRequestCustody = async (id: string) => {
+    try {
+      const actor = await getEvidenceActor();
+      await actor.requestCustody(id, "Investigator needs physical custody for analysis.");
+      toast.success('Custody Requested', { description: 'Awaiting custodian confirmation.' });
+    } catch (err) {
+      toast.error('Request failed', { description: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const handleViewCustodyRequests = async (id: string) => {
+    try {
+      setIsActionLoading(true);
+      setSelectedId(id);
+      const actor = await getEvidenceActor();
+      const requests = await actor.getCustodyRequests(id) as any[];
+      setPendingCustodyRequests(requests);
+      setIsCustodyRequestsOpen(true);
+    } catch (err) {
+      toast.error('Failed to fetch requests', { description: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setIsActionLoading(false);
     }
   };
 
@@ -488,10 +553,13 @@ const EvidenceBoard = () => {
                   onDownload={handleDownload}
                   onShowQR={(id) => { setViewingQrId(id); setIsSidePanelOpen(true); }}
                   onAISummary={handleAISummary}
+                  onRequestDeletion={handleRequestDeletion}
+                  onConfirmDeletion={handleConfirmDeletion}
+                  onRejectDeletion={handleRejectDeletion}
                   onViewDetail={(id) => {
-                    const item = items.find(e => e.id === id);
-                    if (item) {
-                      setSelectedEvidence(item);
+                    const found = items.find(e => e.id === id);
+                    if (found) {
+                      setSelectedEvidence(found);
                       setIsDetailViewOpen(true);
                     }
                   }}
@@ -521,7 +589,6 @@ const EvidenceBoard = () => {
 
         {/* Dialogs */}
       <NewEvidenceDialog
-        open={isNewEvidenceOpen}
         onOpenChange={setIsNewEvidenceOpen}
         onSuccess={loadEvidence}
       />
@@ -566,6 +633,26 @@ const EvidenceBoard = () => {
           open={isAccessRequestOpen}
           onOpenChange={setIsAccessRequestOpen}
           onConfirm={onRequestAccessConfirm}
+          isLoading={isActionLoading}
+        />
+        <CustodyRequestsDialog
+          open={isCustodyRequestsOpen}
+          onOpenChange={setIsCustodyRequestsOpen}
+          requests={pendingCustodyRequests}
+          onAccept={async (reqId, evidenceId, requester) => {
+             try {
+                setIsActionLoading(true);
+                const actor = await getEvidenceActor();
+                await actor.transferCustody(evidenceId, requester);
+                toast.success('Custody Transferred', { description: 'The investigator is now the custodian.' });
+                setIsCustodyRequestsOpen(false);
+                loadEvidence();
+             } catch (err) {
+                toast.error('Transfer failed', { description: err instanceof Error ? err.message : String(err) });
+             } finally {
+                setIsActionLoading(false);
+             }
+          }}
           isLoading={isActionLoading}
         />
 

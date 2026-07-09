@@ -14,6 +14,7 @@ import Sha256 "mo:sha2/Sha256";
 import List "mo:core/List";
 import Iter "mo:core/Iter";
 import Int "mo:core/Int";
+import Bool "mo:core/Bool";
 
 // FIX #1: persistent actor — all let/var automatically survive canister upgrades.
 // The --default-persistent-actors compiler flag makes persistence implicit.
@@ -83,6 +84,8 @@ actor {
     dispositionDateTime  : ?Timestamp;
     dispositionAuthority : ?Text;
     dispositionMethod    : ?Text;
+    deletionRequestedBy  : ?Principal;
+    deletionRequestedAt  : ?Timestamp;
   };
 
   type CustodyRecord = {
@@ -110,16 +113,21 @@ actor {
 
   type AccessRequestStatus = { #Pending; #Approved; #Rejected };
 
+  type AccessRequestType = { #Download; #Custody };
+
   type AccessRequest = {
-    id            : Text;
-    evidenceId    : Text;
-    requester     : Principal;
-    justification : Text;
-    status        : AccessRequestStatus;
-    requestedAt   : Timestamp;
-    resolvedAt    : ?Timestamp;
-    resolvedBy    : ?Principal;
-    tokenValue    : ?Text;
+    id                 : Text;
+    evidenceId         : Text;
+    requestType        : AccessRequestType;
+    requester          : Principal;
+    requesterName      : Text;
+    requesterDepartment: Text;
+    justification      : Text;
+    status             : AccessRequestStatus;
+    requestedAt        : Timestamp;
+    resolvedAt         : ?Timestamp;
+    resolvedBy         : ?Principal;
+    tokenValue         : ?Text;
   };
 
   type IntegritySummary = {
@@ -383,7 +391,7 @@ actor {
         Map.add(userMap, Principal.compare, target, updated);
         try {
           await getAudit().logEvent("user_status_toggled", caller, null,
-            "target=" # Principal.toText(target) # " isActive=" # Bool.toText(updated.isActive))
+            "target=" # Principal.toText(target) # " isActive=" # (if (updated.isActive) "true" else "false"))
         } catch (e) {
           Debug.print("[warn] Audit log failed: " # Error.message(e))
         };
@@ -439,6 +447,8 @@ actor {
       dispositionDateTime  = null;
       dispositionAuthority = null;
       dispositionMethod    = null;
+      deletionRequestedBy  = null;
+      deletionRequestedAt  = null;
     };
     Map.add(evidenceMap, Text.compare, id, record);
     Map.add(fileMap, Text.compare, id, file);
@@ -509,6 +519,8 @@ actor {
       dispositionDateTime  = null;
       dispositionAuthority = null;
       dispositionMethod    = null;
+      deletionRequestedBy  = null;
+      deletionRequestedAt  = null;
     };
     Map.add(evidenceMap, Text.compare, id, record);
     Map.add(fileMap, Text.compare, id, file);
@@ -570,6 +582,76 @@ actor {
         } catch (e2) {
           Debug.print("[warn] Audit log failed: " # Error.message(e2))
         };
+        ?updated
+      };
+    }
+  };
+
+  // ── Two-Party Deletion Consensus ───────────────────────────────────────────
+  public shared ({ caller }) func requestDeletion(evidenceId : Text) : async ?EvidenceMetadata {
+    let user = requireRegistered(caller);
+    switch (Map.get(evidenceMap, Text.compare, evidenceId)) {
+      case null null;
+      case (?e) {
+        if (caller != e.owner and not hasRole(user, [#Admin])) {
+          Runtime.trap("Only the creator or admin can request deletion")
+        };
+        // If creator is also custodian, bypass consensus and just delete
+        if ((caller == e.currentCustodian) or hasRole(user, [#Admin])) {
+          ignore Map.delete(evidenceMap, Text.compare, evidenceId);
+          ignore Map.delete(fileMap, Text.compare, evidenceId);
+          try { await getAudit().logEvent("delete", caller, ?evidenceId, "Evidence deleted (auto-consensus)") } catch (err) {};
+          null
+        } else {
+          let updated : EvidenceMetadata = { e with
+            deletionRequestedBy = ?caller;
+            deletionRequestedAt = ?now();
+            updatedAt = now();
+          };
+          Map.add(evidenceMap, Text.compare, evidenceId, updated);
+          try { await getAudit().logEvent("deletion_requested", caller, ?evidenceId, "Deletion requested by creator") } catch (err) {};
+          ?updated
+        }
+      };
+    }
+  };
+
+  public shared ({ caller }) func confirmDeletion(evidenceId : Text) : async Bool {
+    let user = requireRegistered(caller);
+    switch (Map.get(evidenceMap, Text.compare, evidenceId)) {
+      case null false;
+      case (?e) {
+        if (caller != e.currentCustodian and not hasRole(user, [#Admin])) {
+          Runtime.trap("Only the current custodian or admin can confirm deletion")
+        };
+        switch (e.deletionRequestedBy) {
+          case null Runtime.trap("No deletion request pending");
+          case (?requester) {
+            ignore Map.delete(evidenceMap, Text.compare, evidenceId);
+            ignore Map.delete(fileMap, Text.compare, evidenceId);
+            try { await getAudit().logEvent("delete", caller, ?evidenceId, "Evidence deleted (consensus reached)") } catch (err) {};
+            true
+          };
+        }
+      };
+    }
+  };
+
+  public shared ({ caller }) func rejectDeletion(evidenceId : Text) : async ?EvidenceMetadata {
+    let user = requireRegistered(caller);
+    switch (Map.get(evidenceMap, Text.compare, evidenceId)) {
+      case null null;
+      case (?e) {
+        if (caller != e.currentCustodian and not hasRole(user, [#Admin])) {
+          Runtime.trap("Only the current custodian or admin can reject deletion")
+        };
+        let updated : EvidenceMetadata = { e with
+          deletionRequestedBy = null;
+          deletionRequestedAt = null;
+          updatedAt = now();
+        };
+        Map.add(evidenceMap, Text.compare, evidenceId, updated);
+        try { await getAudit().logEvent("deletion_rejected", caller, ?evidenceId, "Custodian rejected deletion request") } catch (err) {};
         ?updated
       };
     }
@@ -872,7 +954,10 @@ actor {
         let req : AccessRequest = {
           id = idVal;
           evidenceId;
+          requestType = #Download;
           requester = caller;
+          requesterName = user.name;
+          requesterDepartment = user.department;
           justification;
           status = #Pending;
           requestedAt = ts;
@@ -887,6 +972,57 @@ actor {
         idVal
       };
     }
+  };
+
+  public shared ({ caller }) func requestCustody(
+    evidenceId : Text,
+    justification : Text
+  ) : async Text {
+    let user = requireRegistered(caller);
+    switch (Map.get(evidenceMap, Text.compare, evidenceId)) {
+      case null Runtime.trap("Evidence not found");
+      case (?e) {
+        if (e.currentCustodian == caller) {
+          Runtime.trap("You are already the custodian of this evidence");
+        };
+        let ts = now();
+        let idVal = "CUSTREQ-" # Nat.toText(nextRequestId) # "-" # Int.toText(ts);
+        nextRequestId += 1;
+        let req : AccessRequest = {
+          id = idVal;
+          evidenceId;
+          requestType = #Custody;
+          requester = caller;
+          requesterName = user.name;
+          requesterDepartment = user.department;
+          justification;
+          status = #Pending;
+          requestedAt = ts;
+          resolvedAt = null;
+          resolvedBy = null;
+          tokenValue = null;
+        };
+        Map.add(requestMap, Text.compare, idVal, req);
+        try {
+          await getAudit().logEvent("custody_requested", caller, ?evidenceId, "Requested custody transfer: " # justification);
+        } catch (err) {};
+        idVal
+      };
+    }
+  };
+
+  public query func getCustodyRequests(evidenceId : Text) : async [AccessRequest] {
+    let all = Iter.toArray(Map.values(requestMap));
+    var results = List.empty<AccessRequest>();
+    for (r in all.vals()) {
+      if (r.evidenceId == evidenceId and r.status == #Pending) {
+        switch (r.requestType) {
+          case (#Custody) results.add(r);
+          case _ ();
+        };
+      };
+    };
+    List.toArray(results)
   };
 
   public query func getMyAccessRequests(principal : Principal) : async [AccessRequest] {

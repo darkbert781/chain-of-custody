@@ -11,6 +11,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { MoreVertical } from "lucide-react";
 import {
     Select,
     SelectContent,
@@ -263,3 +265,55 @@ export function RequestAccessDialog({ open, onOpenChange, onConfirm, isLoading }
         </Dialog>
     );
 }
+interface CustodyRequestsDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  requests: any[];
+  onAccept: (reqId: string, evidenceId: string, requester: string) => void;
+  isLoading: boolean;
+}
+
+export const CustodyRequestsDialog = ({ open, onOpenChange, requests, onAccept, isLoading }: CustodyRequestsDialogProps) => (
+  <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent className="max-w-xl">
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2 text-xl font-display">
+          <MoreVertical className="w-5 h-5 text-blue-500" />
+          Pending Custody Requests
+        </DialogTitle>
+        <DialogDescription>
+          The following investigators have requested custody of this evidence. Accepting a request will immediately transfer custody to them.
+        </DialogDescription>
+      </DialogHeader>
+      
+      <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-2 mt-4">
+        {requests.length === 0 ? (
+           <div className="py-8 text-center text-muted-foreground text-sm font-medium">No pending requests found.</div>
+        ) : (
+           requests.map(req => (
+             <div key={req.id} className="p-4 bg-muted/30 border border-border/50 rounded-2xl flex flex-col gap-3">
+                <div className="flex justify-between items-start">
+                   <div>
+                      <h4 className="font-bold text-foreground text-sm">{req.requesterName}</h4>
+                      <p className="text-xs text-muted-foreground font-mono">{req.requesterDepartment} • ID: {req.requester.toString()}</p>
+                   </div>
+                   <Badge variant="outline" className="bg-blue-500/10 text-blue-500 border-0 text-[10px] uppercase">Pending</Badge>
+                </div>
+                <div className="text-sm bg-background p-3 rounded-xl border border-border/30 text-muted-foreground">
+                   <span className="font-semibold text-foreground/70 block text-xs mb-1">Justification:</span>
+                   {req.justification}
+                </div>
+                <Button 
+                   onClick={() => onAccept(req.id, req.evidenceId, req.requester)} 
+                   disabled={isLoading}
+                   className="w-full mt-2"
+                >
+                   Accept & Transfer Custody
+                </Button>
+             </div>
+           ))
+        )}
+      </div>
+    </DialogContent>
+  </Dialog>
+);
