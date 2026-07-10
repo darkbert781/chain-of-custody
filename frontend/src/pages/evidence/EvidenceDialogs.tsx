@@ -227,10 +227,10 @@ export const CustodyRequestsDialog = ({ open, onOpenChange, requests, onAccept, 
              <div key={req.id} className="p-4 bg-muted/30 border border-border/50 rounded-2xl flex flex-col gap-3">
                 <div className="flex justify-between items-start">
                    <div>
-                      <h4 className="font-bold text-foreground text-sm">{req.requesterName}</h4>
-                      <p className="text-xs text-muted-foreground font-mono">{req.requesterDepartment} • ID: {req.requester.toString()}</p>
+                      <h4 className="font-bold text-foreground text-sm">Requester ID</h4>
+                      <p className="text-xs text-muted-foreground font-mono mt-1 break-all bg-muted/50 p-1.5 rounded-md border border-border/30">{req.requester.toString()}</p>
                    </div>
-                   <Badge variant="outline" className="bg-blue-500/10 text-blue-500 border-0 text-[10px] uppercase">Pending</Badge>
+                   <Badge variant="outline" className="bg-blue-500/10 text-blue-500 border-0 text-[10px] uppercase mt-1">Pending</Badge>
                 </div>
                 <div className="text-sm bg-background p-3 rounded-xl border border-border/30 text-muted-foreground">
                    <span className="font-semibold text-foreground/70 block text-xs mb-1">Justification:</span>

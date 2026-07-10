@@ -159,7 +159,7 @@ export const DashboardLayout = ({ children }: DashboardLayoutProps) => {
                 {notifications.length === 0 ? (
                   <div className="p-8 text-center text-muted-foreground/60 text-xs font-medium">No recent notifications</div>
                 ) : (
-                  notifications.slice(0, 5).map((notif) => (
+                  notifications.map((notif) => (
                     <DropdownMenuItem 
                       key={notif.id} 
                       className={cn("flex flex-col items-start p-4 gap-1 cursor-pointer border-b last:border-0 rounded-none", !notif.read && "bg-primary/5")}
@@ -416,7 +416,7 @@ export const DashboardLayout = ({ children }: DashboardLayoutProps) => {
                       No recent notifications
                     </div>
                   ) : (
-                    notifications.slice(0, 5).map((notif) => (
+                    notifications.map((notif) => (
                       <DropdownMenuItem 
                         key={notif.id} 
                         className={cn("flex flex-col items-start p-4 gap-1 cursor-pointer border-b last:border-0 rounded-none", !notif.read && "bg-primary/5")}

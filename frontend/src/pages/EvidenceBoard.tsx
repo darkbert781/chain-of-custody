@@ -293,7 +293,7 @@ const EvidenceBoard = () => {
         toast.success("Custody transfer initiated");
         addNotification({
           title: 'Custody Transferred',
-          message: `Custody of evidence ID ${selectedId} has been successfully transferred to the recipient.`,
+          message: `Custody of evidence ID ${selectedId} has been successfully transferred to ${recipient.toString()}`,
           type: 'success'
         });
         setIsTransferOpen(false);

@@ -3,7 +3,7 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getEvidenceActor, getAuditActor } from '@/lib/ic/actors';
 import { useAuthStore } from '@/stores/authStore';
-import { Users, FileBox, FolderOpen, TrendingUp, HelpCircle } from 'lucide-react';
+import { Users, FileBox, FolderOpen, TrendingUp, HelpCircle, HardDrive } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts';
 
 export default function Dashboard() {
@@ -12,12 +12,22 @@ export default function Dashboard() {
     users: 0,
     evidence: 0,
     projects: 128,
-    conversion: 7.6
+    conversion: 7.6,
+    storage: "0 B"
   });
 
   const [recentActivity, setRecentActivity] = useState<any[]>([]);
   const [systemActivity, setSystemActivity] = useState<any[]>([]);
   const [chartData, setChartData] = useState<any[]>([]);
+
+  // Utility to format bytes
+  const formatBytes = (bytes: number) => {
+    if (bytes === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  };
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -36,7 +46,8 @@ export default function Dashboard() {
           ...prev,
           evidence: Number(sysStats.totalEvidence || 0),
           users: Number(sysStats.totalUsers || sysStats.users || 0),
-          projects: Number(sysStats.activeCases || prev.projects)
+          projects: Number(sysStats.activeCases) || 0,
+          storage: formatBytes(Number(sysStats.storageUsed || 0))
         }));
 
         // 2. Map Recent Activity
@@ -192,13 +203,13 @@ export default function Dashboard() {
 
           <Card className="shadow-sm border border-border/50 rounded-2xl bg-white">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-semibold text-muted-foreground">Resolution Rate</CardTitle>
+              <CardTitle className="text-sm font-semibold text-muted-foreground">Storage Used</CardTitle>
               <div className="w-8 h-8 rounded-full bg-blue-50 flex items-center justify-center">
-                <TrendingUp className="w-4 h-4 text-primary" />
+                <HardDrive className="w-4 h-4 text-primary" />
               </div>
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-bold text-slate-900">{stats.conversion}%</div>
+              <div className="text-3xl font-bold text-slate-900">{stats.storage}</div>
               <p className="text-xs text-emerald-500 font-bold mt-2 flex items-center gap-1">
                 <TrendingUp className="w-3 h-3" />
                 Live

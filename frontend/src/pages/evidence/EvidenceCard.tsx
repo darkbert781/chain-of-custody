@@ -238,16 +238,6 @@ export function EvidenceCard({
 
                         {/* Top Right Actions */}
                         <div className="flex items-center gap-2 shrink-0">
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                className="h-9 px-4 text-[10px] font-black uppercase tracking-widest rounded-xl border-border/40 hover:bg-primary/5 hover:text-primary transition-all shadow-sm"
-                                onClick={() => onAISummary(evidence.id)}
-                            >
-                                <Sparkles className="w-3.5 h-3.5 mr-2" />
-                                Report
-                            </Button>
-
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl text-muted-foreground hover:bg-muted/50 transition-colors">
@@ -294,10 +284,6 @@ export function EvidenceCard({
                                             <span className="text-sm font-semibold">Request Custody</span>
                                         </DropdownMenuItem>
                                     )}
-                                    <DropdownMenuItem onClick={() => onUpdateStorage(evidence.id)} className="rounded-xl mx-1 py-2.5 focus:bg-orange-500/5 transition-colors cursor-pointer">
-                                        <Package className="mr-3 h-4 w-4 text-orange-500" />
-                                        <span className="text-sm font-semibold">Update Storage</span>
-                                    </DropdownMenuItem>
                                     <DropdownMenuItem onClick={() => onSetDisposition(evidence.id)} className="rounded-xl mx-1 py-2.5 focus:bg-destructive/5 transition-colors cursor-pointer">
                                         <Archive className="mr-3 h-4 w-4 text-destructive" />
                                         <span className="text-sm font-semibold">Set Disposition</span>
@@ -331,7 +317,7 @@ export function EvidenceCard({
                                 <History className="w-4 h-4 text-primary/40" />
                                 <div className="flex flex-col">
                                     <span className="text-[9px] text-muted-foreground uppercase font-black tracking-widest">Custodian</span>
-                                    <span className="text-[11px] font-mono font-medium text-foreground/70">{evidence.currentCustodian.slice(0, 10)}...</span>
+                                    <span className="text-[11px] font-mono font-medium text-foreground/70">{evidence.currentCustodian?.slice(0, 10) || 'Unknown'}...</span>
                                 </div>
                             </div>
                             <div className="flex items-center gap-2">
@@ -367,134 +353,10 @@ export function EvidenceCard({
                                 <Download className="w-3.5 h-3.5" />
                                 Retrieve
                             </Button>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className={cn(
-                                    "h-9 px-4 text-[10px] font-black uppercase tracking-widest gap-2 rounded-xl transition-all",
-                                    isChatOpen ? "text-primary bg-primary/5" : "text-muted-foreground hover:text-primary hover:bg-primary/5"
-                                )}
-                                onClick={() => setIsChatOpen(!isChatOpen)}
-                            >
-                                <MessageSquare className="w-3.5 h-3.5" />
-                                Consult
-                            </Button>
                         </div>
                     </div>
                 </div>
             </div>
-
-            {/* AI Interaction Layer */}
-            <AnimatePresence>
-                {(aiSummary || isChatOpen) && (
-                    <motion.div
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: "auto" }}
-                        exit={{ opacity: 0, height: 0 }}
-                        className="border-t border-border/10 bg-muted/5"
-                    >
-                        <div className="p-4 lg:px-8 lg:py-6">
-                            <div className="rounded-2xl bg-primary/[0.03] border border-primary/10 backdrop-blur-sm relative overflow-hidden">
-                                <button
-                                    onClick={() => setIsChatOpen(!isChatOpen)}
-                                    className="w-full px-4 py-3 flex items-center justify-between hover:bg-primary/5 transition-colors"
-                                >
-                                    <div className="flex items-center gap-2">
-                                        <Sparkles className="w-4 h-4 text-primary" />
-                                        <span className="text-[10px] font-bold uppercase tracking-widest text-primary">
-                                            AI Forensic Interactive Consulting
-                                        </span>
-                                    </div>
-                                    {isChatOpen ? <ChevronUp className="w-4 h-4 text-primary/50" /> : <ChevronDown className="w-4 h-4 text-primary/50" />}
-                                </button>
-
-                                <AnimatePresence>
-                                    {isChatOpen ? (
-                                        <motion.div
-                                            initial={{ opacity: 0 }}
-                                            animate={{ opacity: 1 }}
-                                            exit={{ opacity: 0 }}
-                                            className="p-4 pt-0 space-y-4"
-                                        >
-                                            <div
-                                                ref={scrollRef}
-                                                className="max-h-[250px] overflow-y-auto pr-2 space-y-3 scrollbar-thin scrollbar-thumb-primary/10"
-                                            >
-                                                {messages.length === 0 && (
-                                                    <div className="py-10 text-center space-y-2">
-                                                        <div className="w-10 h-10 rounded-full bg-primary/5 flex items-center justify-center mx-auto mb-4 border border-primary/10">
-                                                            <Bot className="w-5 h-5 text-primary" />
-                                                        </div>
-                                                        <p className="text-xs font-bold text-foreground/80">Authorized Forensic Analysis Active</p>
-                                                        <p className="text-[11px] text-muted-foreground max-w-[200px] mx-auto italic font-medium leading-tight">Ask specific questions about this evidence, origin, or custodial history.</p>
-                                                    </div>
-                                                )}
-                                                {messages.map((m, i) => (
-                                                    <div
-                                                        key={i}
-                                                        className={cn(
-                                                            "flex gap-3 max-w-[90%]",
-                                                            m.role === 'user' ? "ml-auto flex-row-reverse" : "mr-auto"
-                                                        )}
-                                                    >
-                                                        <div className={cn(
-                                                            "w-8 h-8 rounded-full flex items-center justify-center shrink-0 border shadow-sm",
-                                                            m.role === 'user' ? "bg-background border-border" : "bg-primary/20 border-primary/30"
-                                                        )}>
-                                                            {m.role === 'user' ? <User className="w-4 h-4 text-muted-foreground" /> : <Bot className="w-4 h-4 text-primary" />}
-                                                        </div>
-                                                        <div className={cn(
-                                                            "px-4 py-3 rounded-2xl text-[12px] font-medium leading-relaxed shadow-sm",
-                                                            m.role === 'user' ? "bg-muted text-foreground rounded-tr-none" : "bg-background text-foreground border border-primary/10 rounded-tl-none"
-                                                        )}>
-                                                            {m.text}
-                                                        </div>
-                                                    </div>
-                                                ))}
-                                                {isTyping && (
-                                                    <div className="flex gap-3 mr-auto items-center">
-                                                        <div className="w-8 h-8 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center animate-bounce">
-                                                            <Bot className="w-4 h-4 text-primary" />
-                                                        </div>
-                                                        <div className="px-3 py-1.5 rounded-full bg-primary/5 text-primary text-[10px] font-black uppercase tracking-widest flex items-center gap-2">
-                                                            Thinking... <span className="flex gap-1"><span className="w-1 h-1 bg-primary rounded-full animate-ping" /><span className="w-1 h-1 bg-primary rounded-full animate-ping delay-75" /><span className="w-1 h-1 bg-primary rounded-full animate-ping delay-150" /></span>
-                                                        </div>
-                                                    </div>
-                                                )}
-                                            </div>
-
-                                            <div className="relative group/input">
-                                                <input
-                                                    type="text"
-                                                    value={chatInput}
-                                                    onChange={(e) => setChatInput(e.target.value)}
-                                                    onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
-                                                    placeholder="Inquire with Forensic AI..."
-                                                    className="w-full bg-background border border-border/50 rounded-2xl px-5 py-3 text-[12px] pr-12 outline-none focus:border-primary focus:ring-4 focus:ring-primary/5 transition-all shadow-inner"
-                                                />
-                                                <button
-                                                    onClick={handleSendMessage}
-                                                    disabled={!chatInput.trim() || isTyping}
-                                                    className="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-primary/40 hover:text-primary disabled:opacity-30 transition-all"
-                                                >
-                                                    <Send className="w-5 h-5" />
-                                                </button>
-                                            </div>
-                                        </motion.div>
-                                    ) : (
-                                        <div className="px-6 py-4">
-                                            <p className="text-[12px] text-foreground/80 leading-relaxed font-semibold italic flex items-center gap-3">
-                                                <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-                                                {aiSummary || "Analysis ready. Click to expand full forensic report and interactive mode."}
-                                            </p>
-                                        </div>
-                                    )}
-                                </AnimatePresence>
-                            </div>
-                        </div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
 
             {/* Visual Edge Accent */}
             <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-primary/0 group-hover:bg-primary/80 transition-all duration-500 shadow-[2px_0_20px_rgba(var(--primary),0.5)]" />

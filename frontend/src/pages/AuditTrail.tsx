@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { getAuditActor } from '@/lib/ic/actors';
+import { getAuditActor, getEvidenceActor } from '@/lib/ic/actors';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -65,21 +65,40 @@ const AuditTrail = () => {
       const toTs = toDate ? (BigInt(new Date(toDate).getTime()) * 1000000n) : null;
       const limitNum = limit.trim() ? Number(limit) : NaN;
 
-      const result: any = await auditActor.getAuditLogs(
-        fromTs === null ? [] : [fromTs],
-        toTs === null ? [] : [toTs],
-        Number.isNaN(limitNum) ? [] : [BigInt(limitNum)],
-      );
+      const evidenceActor = await getEvidenceActor();
+      const [result, evidenceListRaw] = await Promise.all([
+        auditActor.getAuditLogs(
+          fromTs === null ? [] : [fromTs],
+          toTs === null ? [] : [toTs],
+          Number.isNaN(limitNum) ? [] : [BigInt(limitNum)],
+        ) as any,
+        evidenceActor.listEvidence() as any
+      ]);
+
+      const evidenceMap = new Map();
+      (evidenceListRaw || []).forEach((ev: any) => {
+        evidenceMap.set(ev.id, ev);
+      });
       
       // Normalize raw Motoko data into standard TypeScript interface
-      const normalizedLogs: AuditLog[] = (result || []).map((raw: any) => ({
-        id: String(raw.id),
-        eventType: raw.eventType,
-        userId: raw.userId?.toText ? raw.userId.toText() : String(raw.userId),
-        evidenceId: raw.evidenceId && raw.evidenceId[0] ? raw.evidenceId[0] : null,
-        details: raw.details,
-        timestamp: typeof raw.timestamp === 'bigint' ? new Date(Number(raw.timestamp / 1000000n)).toLocaleString() : String(raw.timestamp)
-      }));
+      const normalizedLogs: AuditLog[] = (result || []).map((raw: any) => {
+        const evId = raw.evidenceId && raw.evidenceId[0] ? raw.evidenceId[0] : null;
+        let enhancedDetails = raw.details;
+        
+        if (raw.eventType === 'CREATE' && evId && evidenceMap.has(evId)) {
+           const ev = evidenceMap.get(evId);
+           enhancedDetails = `Registered new evidence - Case: ${ev.caseNumber} | Type: ${ev.evidenceType} | Desc: ${ev.description}`;
+        }
+
+        return {
+          id: String(raw.id),
+          eventType: raw.eventType,
+          userId: raw.userId?.toText ? raw.userId.toText() : String(raw.userId),
+          evidenceId: evId,
+          details: enhancedDetails,
+          timestamp: typeof raw.timestamp === 'bigint' ? new Date(Number(raw.timestamp / 1000000n)).toLocaleString() : String(raw.timestamp)
+        };
+      });
       
       setLogs(normalizedLogs);
     } catch (err) {

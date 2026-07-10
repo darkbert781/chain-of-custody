@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useNotificationStore } from '@/stores/notificationStore';
 
 interface AccessRequest {
   id: string;
@@ -57,9 +58,9 @@ export default function AccessApprovals() {
     setIsLoading(true);
     try {
       const actor = await getEvidenceActor();
-      
+
       if (activeTab === 'requests') {
-        const rawRequests = await actor.listPendingAccessRequests();
+        const rawRequests = await actor.listPendingAccessRequests() as any[];
         const normalized: AccessRequest[] = rawRequests.map((raw: any) => ({
           id: raw.id,
           evidenceId: raw.evidenceId,
@@ -71,7 +72,7 @@ export default function AccessApprovals() {
         setRequests(normalized.sort((a, b) => (b.requestedAt?.getTime() || 0) - (a.requestedAt?.getTime() || 0)));
       } else {
         if (isAdmin) {
-          const rawUsers = await actor.listUsers();
+          const rawUsers = await actor.listUsers() as any[];
           const normalizedTeam: TeamMember[] = rawUsers.map((raw: any) => ({
             id: parsePrincipalToString(raw.id),
             name: raw.name,
@@ -159,7 +160,7 @@ export default function AccessApprovals() {
   return (
     <DashboardLayout>
       <div className="space-y-8 pb-10 max-w-7xl mx-auto w-full px-2 sm:px-4 lg:px-8 pt-4">
-        
+
         <div className="flex flex-col gap-1 mb-8">
           <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Team Management</h1>
           <p className="text-muted-foreground font-medium text-sm">
@@ -205,7 +206,7 @@ export default function AccessApprovals() {
                   <div className="flex items-center gap-4 w-full md:w-auto mt-4 md:mt-0">
                     <div className="flex flex-col gap-1 w-full md:w-32">
                       <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Role</span>
-                      <select 
+                      <select
                         className="text-sm border border-slate-200 rounded-md p-2 bg-white text-slate-900 outline-none"
                         value={member.role}
                         onChange={(e) => handleRoleChange(member.id, e.target.value)}
@@ -270,7 +271,7 @@ export default function AccessApprovals() {
                         <p className="text-lg text-slate-900 font-bold">{req.evidenceId}</p>
                       </div>
                     </div>
-                    
+
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
                         <h4 className="text-[10px] uppercase font-bold text-muted-foreground mb-1">Requester</h4>
