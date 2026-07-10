@@ -222,6 +222,7 @@ const evidenceIdlFactory = ({ IDL }: any) => {
         IDL.Opt(IDL.Text),
         IDL.Opt(IDL.Text),
         IDL.Opt(IDL.Text),
+        IDL.Opt(IDL.Text),
       ],
       [EvidenceMetadata],
       [],

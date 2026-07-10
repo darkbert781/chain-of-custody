@@ -766,7 +766,7 @@ actor {
     }
   };
 
-  public shared ({ caller }) func getStatistics() : async SystemStats {
+  public query func getStatistics() : async SystemStats {
     var totalSize : Nat = 0;
     let seenCases = List.empty<Text>();
     for (e in Map.values(evidenceMap)) {
