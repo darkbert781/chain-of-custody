@@ -162,6 +162,31 @@ export default function Analytics() {
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={auditTrendData} margin={{ top: 20, right: 30, left: 0, bottom: 5 }}>
+                      <defs>
+                        <linearGradient id="colorUploads" x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#059669" />
+                          <stop offset="50%" stopColor="#34D399" />
+                          <stop offset="100%" stopColor="#065F46" />
+                        </linearGradient>
+                        <linearGradient id="colorTransfers" x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#2563EB" />
+                          <stop offset="50%" stopColor="#60A5FA" />
+                          <stop offset="100%" stopColor="#1E3A8A" />
+                        </linearGradient>
+                        <linearGradient id="colorAccess" x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#D97706" />
+                          <stop offset="50%" stopColor="#FBBF24" />
+                          <stop offset="100%" stopColor="#92400E" />
+                        </linearGradient>
+                        <linearGradient id="colorAdmin" x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#7C3AED" />
+                          <stop offset="50%" stopColor="#A78BFA" />
+                          <stop offset="100%" stopColor="#4C1D95" />
+                        </linearGradient>
+                        <filter id="barShadow" x="-20%" y="-20%" width="140%" height="140%">
+                          <feDropShadow dx="2" dy="4" stdDeviation="3" floodOpacity="0.2" floodColor="#000" />
+                        </filter>
+                      </defs>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
                       <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} dy={10} />
                       <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} dx={-10} allowDecimals={false} />
@@ -171,10 +196,10 @@ export default function Analytics() {
                         cursor={{ fill: '#f1f5f9' }}
                       />
                       <Legend wrapperStyle={{ paddingTop: '20px', fontSize: '12px' }} />
-                      <Bar dataKey="Uploads" stackId="a" fill="#10B981" radius={[0, 0, 4, 4]} />
-                      <Bar dataKey="Transfers" stackId="a" fill="#3B82F6" />
-                      <Bar dataKey="Access" stackId="a" fill="#F59E0B" />
-                      <Bar dataKey="Admin" stackId="a" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="Uploads" stackId="a" fill="url(#colorUploads)" filter="url(#barShadow)" radius={[0, 0, 4, 4]} />
+                      <Bar dataKey="Transfers" stackId="a" fill="url(#colorTransfers)" filter="url(#barShadow)" />
+                      <Bar dataKey="Access" stackId="a" fill="url(#colorAccess)" filter="url(#barShadow)" />
+                      <Bar dataKey="Admin" stackId="a" fill="url(#colorAdmin)" filter="url(#barShadow)" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 )}
@@ -194,17 +219,32 @@ export default function Analytics() {
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
+                      <defs>
+                        <filter id="pieShadow" x="-20%" y="-20%" width="140%" height="140%">
+                          <feDropShadow dx="3" dy="8" stdDeviation="6" floodOpacity="0.4" floodColor="#000" />
+                          <feComponentTransfer><feFuncA type="linear" slope="0.5"/></feComponentTransfer>
+                        </filter>
+                        {COLORS.map((color, index) => (
+                          <radialGradient key={`grad-${index}`} id={`pieGrad-${index}`} cx="30%" cy="30%" r="70%">
+                            <stop offset="0%" stopColor="#ffffff" stopOpacity={0.6} />
+                            <stop offset="40%" stopColor={color} stopOpacity={1} />
+                            <stop offset="100%" stopColor={color} stopOpacity={0.7} />
+                          </radialGradient>
+                        ))}
+                      </defs>
                       <Pie
                         data={dispositionData}
                         cx="50%"
                         cy="50%"
                         innerRadius={60}
-                        outerRadius={80}
-                        paddingAngle={5}
+                        outerRadius={95}
+                        paddingAngle={6}
                         dataKey="value"
+                        stroke="none"
+                        filter="url(#pieShadow)"
                       >
                         {dispositionData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                          <Cell key={`cell-${index}`} fill={`url(#pieGrad-${index % COLORS.length})`} />
                         ))}
                       </Pie>
                       <RechartsTooltip 

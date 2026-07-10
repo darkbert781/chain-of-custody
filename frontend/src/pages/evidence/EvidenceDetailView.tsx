@@ -21,19 +21,26 @@ import {
     Tag,
     Database,
     ShieldAlert,
-    CheckCircle2
+    CheckCircle2,
+    Sparkles
 } from "lucide-react";
 import { EvidenceRecord } from "../Dashboard";
 import { format } from "date-fns";
+import { useNotificationStore } from '@/stores/notificationStore';
+import { toast } from 'sonner';
+
+import { useAuthStore } from "@/stores/authStore";
 
 interface EvidenceDetailViewProps {
     evidence: EvidenceRecord | null;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onTransfer: (id: string) => void;
-    onDownload: (id: string) => void;
+    onDownload: (id: string, format: string) => void;
     onVerify: (id: string) => void;
+    onAISummary: (id: string) => void;
     auditLogs: any[]; // We'll pass the related audit logs here for the timeline
+    aiSummary?: string;
 }
 
 export function EvidenceDetailView({ 
@@ -43,14 +50,21 @@ export function EvidenceDetailView({
     onTransfer,
     onDownload,
     onVerify,
-    auditLogs
+    onAISummary,
+    auditLogs,
+    aiSummary
 }: EvidenceDetailViewProps) {
+    const { user } = useAuthStore();
+    const addNotification = useNotificationStore(state => state.addNotification);
+    
     if (!evidence) return null;
 
     // Filter logs specific to this evidence
     const timelineEvents = auditLogs
         .filter(log => log.details.includes(evidence.id))
         .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+
+    const isCustodian = user?.principal === evidence.currentCustodian;
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -65,18 +79,22 @@ export function EvidenceDetailView({
                             <DialogTitle className="text-2xl font-bold tracking-tight">
                                 {evidence.caseNumber}
                             </DialogTitle>
-                            <DialogDescription className="text-sm font-mono mt-1 flex items-center gap-2">
+                            <DialogDescription className="text-sm font-mono mt-1 flex items-center gap-2" title={evidence.hash}>
                                 <Hash className="w-3 h-3" />
-                                {evidence.hash}
+                                {evidence.hash ? `${evidence.hash.substring(0, 16)}...${evidence.hash.substring(evidence.hash.length - 16)}` : 'No Hash Available'}
                             </DialogDescription>
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
+                        <Button variant="outline" size="sm" onClick={() => onAISummary(evidence.id)}>
+                            <Sparkles className="w-4 h-4 mr-2" />
+                            Generate Forensic Report
+                        </Button>
                         <Button variant="outline" size="sm" onClick={() => onVerify(evidence.id)}>
                             <ShieldCheck className="w-4 h-4 mr-2" />
                             Verify Integrity
                         </Button>
-                        <Button variant="default" size="sm" onClick={() => onDownload(evidence.id)}>
+                        <Button variant="default" size="sm" onClick={() => onDownload(evidence.id, 'RAW')}>
                             <Download className="w-4 h-4 mr-2" />
                             Request Payload
                         </Button>
@@ -108,6 +126,18 @@ export function EvidenceDetailView({
                                     </Badge>
                                 </div>
                             </section>
+
+                            {/* AI Summary Section */}
+                            {aiSummary && (
+                                <section className="p-4 rounded-xl border bg-primary/5 space-y-3">
+                                    <h4 className="text-sm font-semibold flex items-center gap-2 text-primary">
+                                        <Sparkles className="w-4 h-4" /> AI Forensic Report
+                                    </h4>
+                                    <div className="text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed">
+                                        {aiSummary}
+                                    </div>
+                                </section>
+                            )}
 
                             {/* Origin Info */}
                             <section className="grid grid-cols-2 gap-4">
@@ -141,10 +171,12 @@ export function EvidenceDetailView({
                                 <Clock className="w-5 h-5 text-primary" />
                                 Chain of Custody
                             </h3>
-                            <Button size="sm" variant="outline" onClick={() => onTransfer(evidence.id)}>
-                                <ArrowRightLeft className="w-4 h-4 mr-2" />
-                                Transfer
-                            </Button>
+                            {isCustodian && (
+                                <Button size="sm" variant="outline" onClick={() => onTransfer(evidence.id)}>
+                                    <ArrowRightLeft className="w-4 h-4 mr-2" />
+                                    Transfer
+                                </Button>
+                            )}
                         </div>
 
                         <div className="relative pl-6 space-y-8 before:absolute before:inset-0 before:ml-[11px] before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-border before:to-transparent">

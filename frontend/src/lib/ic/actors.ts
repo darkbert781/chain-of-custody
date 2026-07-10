@@ -196,6 +196,7 @@ const evidenceIdlFactory = ({ IDL }: any) => {
 
   return IDL.Service({
     registerUser: IDL.Func([IDL.Text, IDL.Text], [User], []),
+    updateUser: IDL.Func([IDL.Text, IDL.Text], [User], []),
     getCurrentUser: IDL.Func([], [IDL.Opt(User)], ['query']),
     approveUser: IDL.Func([IDL.Principal, UserRole], [IDL.Opt(User)], []),
     listUsers: IDL.Func([], [IDL.Vec(User)], ['query']),

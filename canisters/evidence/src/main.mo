@@ -324,6 +324,29 @@ actor {
     }
   };
 
+  public shared ({ caller }) func updateUser(
+    name       : Text,
+    department : Text,
+  ) : async User {
+    let user = requireRegistered(caller);
+    let updatedUser : User = {
+      id = user.id;
+      name = name;
+      role = user.role;
+      department = department;
+      createdAt = user.createdAt;
+      lastActive = now();
+      isActive = user.isActive;
+    };
+    Map.add(userMap, Principal.compare, caller, updatedUser);
+    try {
+      await getAudit().logEvent("user_updated", caller, null, "name=" # name # ", dept=" # department)
+    } catch (e) {
+      Debug.print("[warn] Audit log failed: " # Error.message(e))
+    };
+    updatedUser
+  };
+
   public shared ({ caller }) func approveUser(
     target : Principal,
     role   : UserRole,
@@ -989,12 +1012,26 @@ actor {
     List.toArray(results)
   };
 
-  public query func listPendingAccessRequests() : async [AccessRequest] {
+  public shared ({ caller }) func listPendingAccessRequests() : async [AccessRequest] {
+    let user = requireRegistered(caller);
+    let isAdmin = hasRole(user, [#Admin]);
+
     let all = Iter.toArray(Map.values(requestMap));
     var results = List.empty<AccessRequest>();
     for (r in all.vals()) {
       if (r.status == #Pending) {
-        results.add(r);
+        if (isAdmin or r.requester == caller) {
+          results.add(r);
+        } else {
+          switch (Map.get(evidenceMap, Text.compare, r.evidenceId)) {
+            case (?ev) {
+              if (ev.currentCustodian == caller) {
+                results.add(r);
+              }
+            };
+            case null {};
+          }
+        }
       };
     };
     List.toArray(results)
@@ -1005,13 +1042,24 @@ actor {
     approve : Bool
   ) : async () {
     let user = requireRegistered(caller);
-    requireRole(user, [#Admin]);
+    let isAdmin = hasRole(user, [#Admin]);
 
     switch (Map.get(requestMap, Text.compare, requestId)) {
       case null Runtime.trap("Access request not found");
       case (?req) {
         if (req.status != #Pending) {
           Runtime.trap("Request is already resolved");
+        };
+
+        if (not isAdmin) {
+          switch (Map.get(evidenceMap, Text.compare, req.evidenceId)) {
+            case null Runtime.trap("Evidence not found");
+            case (?ev) {
+              if (ev.currentCustodian != caller) {
+                Runtime.trap("Only Admin or current custodian can resolve requests");
+              }
+            };
+          }
         };
 
         let ts = now();

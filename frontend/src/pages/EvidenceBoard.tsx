@@ -9,7 +9,8 @@ import { generateEvidenceSummary, generateTechnicalReport } from '@/lib/gemini';
 import { QRCodeCanvas } from 'qrcode.react';
 import JSZip from 'jszip';
 import { useAuthStore } from '@/stores/authStore';
-import { unwrapMotokoOptional, parseMotokoTimestamp, parsePrincipalToString } from '@/lib/motokoUtils';
+import { unwrapMotokoOptional, parsePrincipalToString, parseMotokoTimestamp } from '@/lib/motokoUtils';
+import { useNotificationStore } from '@/stores/notificationStore';
 
 export interface EvidenceRecord {
   id: string;
@@ -114,6 +115,9 @@ const EvidenceBoard = () => {
   // Other States
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  
+  const addNotification = useNotificationStore(state => state.addNotification);
+
   const [filterType, setFilterType] = useState('All');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [aiSummaries, setAiSummaries] = useState<Record<string, string>>({});
@@ -201,11 +205,12 @@ const EvidenceBoard = () => {
       const result = await actor.verifyIntegrity(id) as any;
       if (result.isValid) {
         toast.success('Integrity verified', {
-          description: `Hash matches for evidence ${id}`,
+          description: `Cryptographic hash matches for evidence.`,
         });
       } else {
+        const formatHash = (h: string) => h ? `${h.substring(0, 8)}...${h.substring(h.length - 8)}` : 'None';
         toast.error('Integrity mismatch', {
-          description: `Stored: ${result.storedHash}, Computed: ${result.computedHash}`,
+          description: `Stored: ${formatHash(result.storedHash)}, Computed: ${formatHash(result.computedHash)}`,
         });
       }
     } catch (err) {
@@ -286,6 +291,12 @@ const EvidenceBoard = () => {
       if (updated) {
         setItems(prev => prev.map(item => item.id === selectedId ? updated : item));
         toast.success("Custody transfer initiated");
+        addNotification({
+          title: 'Custody Transferred',
+          message: `Custody of evidence ID ${selectedId} has been successfully transferred to the recipient.`,
+          type: 'success'
+        });
+        setIsTransferOpen(false);
       }
     } catch (err) {
       toast.error("Failed to transfer custody");
@@ -315,7 +326,10 @@ const EvidenceBoard = () => {
 
   const handleDownload = async (id: string, format: string) => {
     if (format === "RAW") {
-      if (userRole === "Admin") {
+      const item = items.find(e => e.id === id);
+      const isCustodian = item?.currentCustodian === user?.principal;
+      
+      if (userRole === "Admin" || isCustodian) {
         try {
           const actor = await getEvidenceActor();
           toast.info("Generating secure token...", { id: "dl-token" });
@@ -576,8 +590,10 @@ const EvidenceBoard = () => {
           setSelectedId(id);
           setIsTransferOpen(true);
         }}
-        onDownload={(id) => handleDownload(id, 'JSON')}
+        onDownload={(id) => handleDownload(id, 'RAW')}
         onVerify={handleVerify}
+        onAISummary={handleAISummary}
+        aiSummary={selectedId ? aiSummaries[selectedId] : undefined}
       />
         <TransferDialog
           open={isTransferOpen}

@@ -26,6 +26,7 @@ const Settings = () => {
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [roleSelections, setRoleSelections] = useState<Record<string, string>>({});
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [isRegistered, setIsRegistered] = useState(false);
   const navigate = useNavigate();
 
   const handleCopyPrincipal = async (principalText: string) => {
@@ -47,14 +48,20 @@ const Settings = () => {
 
         if (!currentUser) {
           setIsAdmin(false);
+          setIsRegistered(false);
           return;
         }
+
+        setName(currentUser.name);
+        setDepartment(currentUser.department);
+        setIsRegistered(true);
 
         const currentRoleKey = Object.keys(currentUser.role || {})[0] || 'Viewer';
         setIsAdmin(currentRoleKey === 'Admin');
       } catch (err) {
         console.error('Failed to check user role', err);
         setIsAdmin(false);
+        setIsRegistered(false);
       }
     };
 
@@ -70,22 +77,26 @@ const Settings = () => {
     setIsSubmitting(true);
     try {
       const evidenceActor = await getEvidenceActor();
-      const user = await evidenceActor.registerUser(name.trim(), department.trim()) as any;
-
-      const roleLabel = Object.keys(user.role as any)[0];
-
-      if (user.isActive) {
-        toast.success('User registered and approved', {
-          description: `Role: ${roleLabel}`,
-        });
+      if (isRegistered) {
+        await evidenceActor.updateUser(name.trim(), department.trim());
+        toast.success('Profile updated successfully');
       } else {
-        toast.success('User registered, awaiting admin approval', {
-          description: `Assigned role: ${roleLabel}. You will be notified once approved.`,
-        });
-        navigate('/awaiting-approval');
+        const user = await evidenceActor.registerUser(name.trim(), department.trim()) as any;
+        const roleLabel = Object.keys(user.role as any)[0];
+        if (user.isActive) {
+          toast.success('User registered and approved', {
+            description: `Role: ${roleLabel}`,
+          });
+          setIsRegistered(true);
+        } else {
+          toast.success('User registered, awaiting admin approval', {
+            description: `Assigned role: ${roleLabel}. You will be notified once approved.`,
+          });
+          navigate('/awaiting-approval');
+        }
       }
     } catch (err) {
-      toast.error('Failed to register user', {
+      toast.error(isRegistered ? 'Failed to update profile' : 'Failed to register user', {
         description: err instanceof Error ? err.message : String(err),
       });
     } finally {
@@ -158,7 +169,7 @@ const Settings = () => {
             User Profile & Settings
           </h1>
           <p className="text-muted-foreground font-medium text-sm">
-            Register your user profile so that your Internet Identity principal is associated with a role in the chain-of-custody system.
+            {isRegistered ? 'Update your user profile details.' : 'Register your user profile so that your Internet Identity principal is associated with a role in the chain-of-custody system.'}
           </p>
         </div>
         <div className="max-w-xl space-y-6">
@@ -185,7 +196,7 @@ const Settings = () => {
               />
             </div>
             <Button type="submit" disabled={isSubmitting} className="rounded-xl h-12 px-8 font-bold tracking-widest uppercase">
-              {isSubmitting ? 'Registering...' : 'Register user'}
+              {isSubmitting ? 'Saving...' : (isRegistered ? 'Update Profile' : 'Register user')}
             </Button>
           </form>
         </div>

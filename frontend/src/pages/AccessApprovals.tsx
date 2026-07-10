@@ -49,6 +49,7 @@ export default function AccessApprovals() {
   const [isLoading, setIsLoading] = useState(false);
   const [isActionLoading, setIsActionLoading] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'requests' | 'team'>('team');
+  const addNotification = useNotificationStore(state => state.addNotification);
 
   const isAdmin = user?.role === 'admin';
 
@@ -57,19 +58,19 @@ export default function AccessApprovals() {
     try {
       const actor = await getEvidenceActor();
       
-      if (isAdmin) {
-        if (activeTab === 'requests') {
-          const rawRequests = await actor.listPendingAccessRequests();
-          const normalized: AccessRequest[] = rawRequests.map((raw: any) => ({
-            id: raw.id,
-            evidenceId: raw.evidenceId,
-            requester: parsePrincipalToString(raw.requester),
-            justification: raw.justification,
-            status: Object.keys(raw.status || { 'Pending': null })[0] as any,
-            requestedAt: parseMotokoTimestamp(raw.requestedAt),
-          }));
-          setRequests(normalized.sort((a, b) => (b.requestedAt?.getTime() || 0) - (a.requestedAt?.getTime() || 0)));
-        } else {
+      if (activeTab === 'requests') {
+        const rawRequests = await actor.listPendingAccessRequests();
+        const normalized: AccessRequest[] = rawRequests.map((raw: any) => ({
+          id: raw.id,
+          evidenceId: raw.evidenceId,
+          requester: parsePrincipalToString(raw.requester),
+          justification: raw.justification,
+          status: Object.keys(raw.status || { 'Pending': null })[0] as any,
+          requestedAt: parseMotokoTimestamp(raw.requestedAt),
+        }));
+        setRequests(normalized.sort((a, b) => (b.requestedAt?.getTime() || 0) - (a.requestedAt?.getTime() || 0)));
+      } else {
+        if (isAdmin) {
           const rawUsers = await actor.listUsers();
           const normalizedTeam: TeamMember[] = rawUsers.map((raw: any) => ({
             id: parsePrincipalToString(raw.id),
@@ -80,9 +81,9 @@ export default function AccessApprovals() {
             createdAt: parseMotokoTimestamp(raw.createdAt)
           }));
           setTeam(normalizedTeam);
+        } else {
+          toast.error("Unauthorized: Only Admins can view the team page.");
         }
-      } else {
-        toast.error("Unauthorized: Only Admins can view this page.");
       }
     } catch (err) {
       toast.error("Failed to load data");
@@ -92,10 +93,8 @@ export default function AccessApprovals() {
   };
 
   useEffect(() => {
-    if (isAdmin) {
-      loadData();
-    }
-  }, [isAdmin, activeTab]);
+    loadData();
+  }, [activeTab]);
 
   const handleResolveRequest = async (id: string, approve: boolean) => {
     setIsActionLoading(id);
@@ -103,6 +102,11 @@ export default function AccessApprovals() {
       const actor = await getEvidenceActor();
       await actor.resolveAccessRequest(id, approve);
       toast.success(`Request ${approve ? 'Approved' : 'Rejected'}`);
+      addNotification({
+        title: 'Access Request Resolved',
+        message: `Request for evidence has been ${approve ? 'approved' : 'rejected'}.`,
+        type: approve ? 'success' : 'error'
+      });
       setRequests(prev => prev.filter(r => r.id !== id));
     } catch (err) {
       toast.error("Failed to resolve request");

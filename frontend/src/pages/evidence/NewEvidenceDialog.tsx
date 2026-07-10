@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { UploadCloud, File, AlertCircle, Loader2 } from 'lucide-react';
 import { getEvidenceActor } from '@/lib/ic/actors';
+import { useNotificationStore } from '@/stores/notificationStore';
 import { toast } from 'sonner';
 
 interface NewEvidenceDialogProps {
@@ -30,8 +31,11 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
         tags: '',
         deviceMAC: '',
         deviceIP: '',
-        legalAuthority: ''
+        legalAuthority: '',
+        evidenceType: ''
     });
+
+    const addNotification = useNotificationStore(state => state.addNotification);
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
@@ -61,10 +65,14 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
 
             const tagsArray = formData.tags.split(',').map(t => t.trim()).filter(t => t.length > 0);
 
+            const evidenceTypeToUse = formData.evidenceType.trim() !== '' 
+                ? formData.evidenceType 
+                : (file.type.startsWith('image/') ? 'Image' : 'Document');
+
             const result = await actor.createEvidenceAdvanced(
                 formData.caseNumber,
                 formData.description,
-                file.type.startsWith('image/') ? 'Image' : 'Document',
+                evidenceTypeToUse,
                 tagsArray,
                 byteArray,
                 file.type || 'application/octet-stream',
@@ -81,11 +89,16 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
             
             if (result && (result as any).id) {
                 toast.success("Evidence secured on blockchain!");
+                addNotification({
+                    title: 'New Evidence',
+                    message: `Evidence ${formData.caseNumber} (${evidenceTypeToUse}) was securely recorded on-chain.`,
+                    type: 'info'
+                });
                 onSuccess();
                 onOpenChange(false);
                 setFile(null);
                 setFormData({
-                    caseNumber: '', description: '', tags: '', deviceMAC: '', deviceIP: '', legalAuthority: ''
+                    caseNumber: '', description: '', tags: '', deviceMAC: '', deviceIP: '', legalAuthority: '', evidenceType: ''
                 });
             } else {
                 throw new Error("Creation failed, check console");
@@ -129,6 +142,30 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
                                 onChange={(e) => setFormData({...formData, legalAuthority: e.target.value})}
                             />
                         </div>
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label htmlFor="evidenceType">Evidence Type *</Label>
+                        <Input
+                            id="evidenceType"
+                            list="evidence-types"
+                            placeholder="e.g. Smartphone, Laptop, Hard Drive"
+                            value={formData.evidenceType}
+                            onChange={(e) => setFormData({...formData, evidenceType: e.target.value})}
+                            required
+                        />
+                        <datalist id="evidence-types">
+                            <option value="Smartphone" />
+                            <option value="Laptop/Computer" />
+                            <option value="Hard Drive / SSD" />
+                            <option value="USB Flash Drive" />
+                            <option value="Server / Cloud Data" />
+                            <option value="Network Logs" />
+                            <option value="Cryptocurrency Wallet" />
+                            <option value="Digital Document (PDF/Word)" />
+                            <option value="Memory Dump (RAM)" />
+                            <option value="Malware Sample" />
+                        </datalist>
                     </div>
 
                     <div className="space-y-2">

@@ -35,6 +35,16 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { CommandMenu } from './CommandMenu';
 import { Search as SearchIcon } from 'lucide-react';
+import { useNotificationStore } from '@/stores/notificationStore';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { formatRelativeTime } from '@/lib/utils';
 
 interface NavItem {
   icon: typeof LayoutDashboard;
@@ -83,16 +93,12 @@ export const DashboardLayout = ({ children }: DashboardLayoutProps) => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
+  const { notifications, markAllAsRead, markAsRead } = useNotificationStore();
+  const unreadCount = notifications.filter((n) => !n.read).length;
 
   useEffect(() => {
     // Force light mode on dashboard strictly per branding
     document.documentElement.classList.remove('dark');
-    
-    // Read unread count from localStorage (written by Notifications page)
-    const dismissed = (() => { try { return JSON.parse(localStorage.getItem('forensicchain_dismissed_notifications') || '[]'); } catch { return []; } })();
-    // We don't know total without fetching; show a static badge if any non-dismissed exist
-    const stored = localStorage.getItem('forensicchain_notif_count');
-    setNotifCount(stored ? Math.max(0, Number(stored) - dismissed.length) : 0);
   }, [location.pathname]);
 
   const handleLogout = async () => {
@@ -129,9 +135,55 @@ export const DashboardLayout = ({ children }: DashboardLayoutProps) => {
           <Button variant="ghost" size="icon" onClick={() => (window as any).dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))}>
             <SearchIcon className="w-5 h-5 text-muted-foreground" />
           </Button>
-          <Button variant="ghost" size="icon">
-            <Bell className="w-5 h-5 text-muted-foreground" />
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="relative text-muted-foreground">
+                <Bell className="w-5 h-5 text-muted-foreground" />
+                {unreadCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 w-3 h-3 bg-primary text-primary-foreground flex items-center justify-center text-[8px] font-bold rounded-full outline outline-2 outline-background shadow-sm">
+                    {unreadCount}
+                  </span>
+                )}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-80 rounded-2xl border-border/40 shadow-2xl backdrop-blur-xl p-0 overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-3 bg-muted/30 border-b">
+                <DropdownMenuLabel className="p-0 font-bold tracking-tight">Notifications</DropdownMenuLabel>
+                {unreadCount > 0 && (
+                  <Button variant="ghost" size="sm" className="h-6 px-2 text-[10px] uppercase font-bold text-muted-foreground" onClick={() => markAllAsRead()}>
+                    Mark all read
+                  </Button>
+                )}
+              </div>
+              <div className="max-h-[300px] overflow-y-auto">
+                {notifications.length === 0 ? (
+                  <div className="p-8 text-center text-muted-foreground/60 text-xs font-medium">No recent notifications</div>
+                ) : (
+                  notifications.slice(0, 5).map((notif) => (
+                    <DropdownMenuItem 
+                      key={notif.id} 
+                      className={cn("flex flex-col items-start p-4 gap-1 cursor-pointer border-b last:border-0 rounded-none", !notif.read && "bg-primary/5")}
+                      onClick={() => {
+                        markAsRead(notif.id);
+                        if (notif.link) navigate(notif.link);
+                      }}
+                    >
+                      <div className="flex items-center justify-between w-full">
+                        <span className={cn("text-sm font-semibold", !notif.read ? "text-foreground" : "text-muted-foreground")}>{notif.title}</span>
+                        {!notif.read && <div className="w-2 h-2 rounded-full bg-primary shrink-0" />}
+                      </div>
+                      <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{notif.message}</p>
+                    </DropdownMenuItem>
+                  ))
+                )}
+              </div>
+              <div className="p-2 border-t bg-muted/10">
+                <Button variant="ghost" className="w-full text-xs font-bold text-primary" onClick={() => navigate('/notifications')}>
+                  View All Notifications
+                </Button>
+              </div>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
 
@@ -338,11 +390,58 @@ export const DashboardLayout = ({ children }: DashboardLayoutProps) => {
                 <span className="text-xs">⌘</span>K
               </kbd>
             </Button>
-            <Button variant="ghost" size="icon" className="relative text-muted-foreground hover:text-foreground"
-              onClick={() => navigate('/notifications')}>
-              <Bell className="w-[18px] h-[18px]" />
-              <span className="absolute top-2 right-2 w-2 h-2 bg-primary rounded-full outline outline-2 outline-background" />
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="relative text-muted-foreground hover:text-foreground">
+                  <Bell className="w-[18px] h-[18px]" />
+                  {unreadCount > 0 && (
+                    <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-primary text-primary-foreground flex items-center justify-center text-[9px] font-bold rounded-full outline outline-2 outline-background shadow-sm animate-in zoom-in">
+                      {unreadCount}
+                    </span>
+                  )}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-80 rounded-2xl border-border/40 shadow-2xl backdrop-blur-xl p-0 overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-3 bg-muted/30 border-b">
+                  <DropdownMenuLabel className="p-0 font-bold tracking-tight">Notifications</DropdownMenuLabel>
+                  {unreadCount > 0 && (
+                    <Button variant="ghost" size="sm" className="h-6 px-2 text-[10px] uppercase font-bold text-muted-foreground hover:text-foreground" onClick={() => markAllAsRead()}>
+                      Mark all read
+                    </Button>
+                  )}
+                </div>
+                <div className="max-h-[300px] overflow-y-auto">
+                  {notifications.length === 0 ? (
+                    <div className="p-8 text-center text-muted-foreground/60 text-xs font-medium">
+                      No recent notifications
+                    </div>
+                  ) : (
+                    notifications.slice(0, 5).map((notif) => (
+                      <DropdownMenuItem 
+                        key={notif.id} 
+                        className={cn("flex flex-col items-start p-4 gap-1 cursor-pointer border-b last:border-0 rounded-none", !notif.read && "bg-primary/5")}
+                        onClick={() => {
+                          markAsRead(notif.id);
+                          if (notif.link) navigate(notif.link);
+                        }}
+                      >
+                        <div className="flex items-center justify-between w-full">
+                          <span className={cn("text-sm font-semibold", !notif.read ? "text-foreground" : "text-muted-foreground")}>{notif.title}</span>
+                          {!notif.read && <div className="w-2 h-2 rounded-full bg-primary shrink-0" />}
+                        </div>
+                        <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{notif.message}</p>
+                        <span className="text-[10px] font-medium text-muted-foreground/60 mt-1 uppercase tracking-wider">{new Date(notif.timestamp).toLocaleString()}</span>
+                      </DropdownMenuItem>
+                    ))
+                  )}
+                </div>
+                <div className="p-2 border-t bg-muted/10">
+                  <Button variant="ghost" className="w-full text-xs font-bold text-primary" onClick={() => navigate('/notifications')}>
+                    View All Notifications
+                  </Button>
+                </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
 
