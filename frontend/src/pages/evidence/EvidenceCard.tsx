@@ -50,7 +50,6 @@ interface EvidenceCardProps {
     evidence: EvidenceRecord;
     onVerify: (id: string) => void;
     onTransfer: (id: string) => void;
-    onUpdateStorage: (id: string) => void;
     onSetDisposition: (id: string) => void;
     onDownload: (id: string, format: "JSON" | "PDF" | "ZIP" | "RAW") => void;
     onShowQR: (id: string) => void;
@@ -90,7 +89,6 @@ export function EvidenceCard({
     evidence,
     onVerify,
     onTransfer,
-    onUpdateStorage,
     onSetDisposition,
     onDownload,
     onShowQR,

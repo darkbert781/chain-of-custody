@@ -71,16 +71,12 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
                 [], // collectorName
                 [], // collectorRole
                 [], // collectionDateTime
-                [], // collectionLocation
                 formData.legalAuthority ? [formData.legalAuthority] : [],
                 [], // deviceSerial
                 [], // deviceIMEI
                 formData.deviceMAC ? [formData.deviceMAC] : [],
                 formData.deviceIP ? [formData.deviceIP] : [],
-                [], // deviceAccountId
-                [], // storageLocation
-                [], // packagingType
-                []  // sealTags
+                [] // deviceAccountId
             );
             
             if (result && (result as any).id) {

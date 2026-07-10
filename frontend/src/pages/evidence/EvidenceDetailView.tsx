@@ -52,8 +52,6 @@ export function EvidenceDetailView({
         .filter(log => log.details.includes(evidence.id))
         .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 
-    const isDigital = evidence.evidenceType.toLowerCase() !== 'physical';
-
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-6xl w-[90vw] h-[90vh] flex flex-col p-0 overflow-hidden bg-background">
@@ -80,7 +78,7 @@ export function EvidenceDetailView({
                         </Button>
                         <Button variant="default" size="sm" onClick={() => onDownload(evidence.id)}>
                             <Download className="w-4 h-4 mr-2" />
-                            {isDigital ? 'Request Payload' : 'Download Report'}
+                            Request Payload
                         </Button>
                     </div>
                 </div>

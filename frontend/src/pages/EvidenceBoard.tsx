@@ -122,7 +122,7 @@ const EvidenceBoard = () => {
   // Side Panel State
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(false);
 
-  const evidenceTypes = ['All', 'Digital', 'Physical', 'Documentary', 'Biological', 'Multimedia', 'Network', 'Other'];
+  const evidenceTypes = ['All', 'Digital', 'Multimedia', 'Network', 'Mobile', 'Cloud', 'Other'];
 
   const loadEvidence = async () => {
     setIsLoading(true);
@@ -149,7 +149,6 @@ const EvidenceBoard = () => {
         collectorName: unwrapMotokoOptional(raw.collectorName),
         collectorRole: unwrapMotokoOptional(raw.collectorRole),
         collectionDateTime: parseMotokoTimestamp(unwrapMotokoOptional(raw.collectionDateTime))?.toLocaleString() || null,
-        collectionLocation: unwrapMotokoOptional(raw.collectionLocation),
         legalAuthority: unwrapMotokoOptional(raw.legalAuthority),
         deviceSerial: unwrapMotokoOptional(raw.deviceSerial),
         deviceIMEI: unwrapMotokoOptional(raw.deviceIMEI),
@@ -172,7 +171,7 @@ const EvidenceBoard = () => {
         const logs = await auditActor.getAuditLogs([], [], [100n]); // fetch recent 100 logs
         const parsedLogs = (logs as any[]).map(log => ({
             id: log.id.toString(),
-            actionType: Object.keys(log.actionType)[0] || 'Unknown',
+            actionType: log.eventType || 'Unknown',
             userId: parsePrincipalToString(log.userId),
             userName: parsePrincipalToString(log.userId), // For simplicity here
             details: log.details,
@@ -528,6 +527,8 @@ const EvidenceBoard = () => {
                   onRequestDeletion={handleRequestDeletion}
                   onConfirmDeletion={handleConfirmDeletion}
                   onRejectDeletion={handleRejectDeletion}
+                  onRequestCustody={(id) => { setSelectedId(id); setIsAccessRequestOpen(true); }}
+                  onViewCustodyRequests={(id) => { setSelectedId(id); setIsCustodyRequestsOpen(true); }}
                   onViewDetail={(id) => {
                     const found = items.find(e => e.id === id);
                     if (found) {
@@ -561,6 +562,7 @@ const EvidenceBoard = () => {
 
         {/* Dialogs */}
       <NewEvidenceDialog
+        open={isNewEvidenceOpen}
         onOpenChange={setIsNewEvidenceOpen}
         onSuccess={loadEvidence}
       />

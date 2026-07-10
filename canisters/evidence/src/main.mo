@@ -70,16 +70,12 @@ actor {
     collectorName        : ?Text;
     collectorRole        : ?Text;
     collectionDateTime   : ?Timestamp;
-    collectionLocation   : ?Text;
     legalAuthority       : ?Text;
     deviceSerial         : ?Text;
     deviceIMEI           : ?Text;
     deviceMAC            : ?Text;
     deviceIP             : ?Text;
     deviceAccountId      : ?Text;
-    storageLocation      : ?Text;
-    packagingType        : ?Text;
-    sealTags             : [Text];
     dispositionStatus    : DispositionStatus;
     dispositionDateTime  : ?Timestamp;
     dispositionAuthority : ?Text;
@@ -433,16 +429,12 @@ actor {
       collectorName        = null;
       collectorRole        = null;
       collectionDateTime   = null;
-      collectionLocation   = null;
       legalAuthority       = null;
       deviceSerial         = null;
       deviceIMEI           = null;
       deviceMAC            = null;
       deviceIP             = null;
       deviceAccountId      = null;
-      storageLocation      = null;
-      packagingType        = null;
-      sealTags             = [];
       dispositionStatus    = #Active;
       dispositionDateTime  = null;
       dispositionAuthority = null;
@@ -470,16 +462,12 @@ actor {
     collectorName      : ?Text,
     collectorRole      : ?Text,
     collectionDateTime : ?Timestamp,
-    collectionLocation : ?Text,
     legalAuthority     : ?Text,
     deviceSerial       : ?Text,
     deviceIMEI         : ?Text,
     deviceMAC          : ?Text,
     deviceIP           : ?Text,
     deviceAccountId    : ?Text,
-    storageLocation    : ?Text,
-    packagingType      : ?Text,
-    sealTags           : [Text],
   ) : async EvidenceMetadata {
     let user = requireRegistered(caller);
     requireRole(user, [#Admin, #Investigator]);
@@ -505,16 +493,12 @@ actor {
       collectorName;
       collectorRole;
       collectionDateTime;
-      collectionLocation;
       legalAuthority;
       deviceSerial;
       deviceIMEI;
       deviceMAC;
       deviceIP;
       deviceAccountId;
-      storageLocation;
-      packagingType;
-      sealTags;
       dispositionStatus    = #Active;
       dispositionDateTime  = null;
       dispositionAuthority = null;
@@ -554,38 +538,7 @@ actor {
     }
   };
 
-  public shared ({ caller }) func updateStorageDetails(
-    evidenceId      : Text,
-    storageLocation : ?Text,
-    packagingType   : ?Text,
-    sealTags        : [Text],
-  ) : async ?EvidenceMetadata {
-    let user = requireRegistered(caller);
-    switch (Map.get(evidenceMap, Text.compare, evidenceId)) {
-      case null null;
-      case (?e) {
-        requireRole(user, [#Admin, #Investigator]);
-        if (caller != e.currentCustodian and not hasRole(user, [#Admin])) {
-          Runtime.trap("Only the current custodian or admin may update storage details")
-        };
-        touchActivity(user);
-        // FIX #7: Record spread — replaces 34-field manual copy
-        let updated : EvidenceMetadata = { e with
-          updatedAt = now();
-          storageLocation;
-          packagingType;
-          sealTags;
-        };
-        Map.add(evidenceMap, Text.compare, evidenceId, updated);
-        try {
-          await getAudit().logEvent("storage_update", caller, ?evidenceId, "Storage details updated")
-        } catch (e2) {
-          Debug.print("[warn] Audit log failed: " # Error.message(e2))
-        };
-        ?updated
-      };
-    }
-  };
+
 
   // ── Two-Party Deletion Consensus ───────────────────────────────────────────
   public shared ({ caller }) func requestDeletion(evidenceId : Text) : async ?EvidenceMetadata {
@@ -1131,4 +1084,6 @@ actor {
       };
     }
   };
+
+
 }

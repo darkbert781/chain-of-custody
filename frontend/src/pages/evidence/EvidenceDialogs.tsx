@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 
-interface TransferDialogProps {
+export interface TransferDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onConfirm: (recipient: Principal) => Promise<void>;
@@ -76,75 +76,7 @@ export function TransferDialog({ open, onOpenChange, onConfirm, isLoading }: Tra
     );
 }
 
-interface StorageDialogProps {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    onConfirm: (location: string, packaging: string, seals: string[]) => Promise<void>;
-    isLoading: boolean;
-    initialData?: {
-        location?: string;
-        packaging?: string;
-        seals?: string[];
-    };
-}
-
-export function UpdateStorageDialog({ open, onOpenChange, onConfirm, isLoading, initialData }: StorageDialogProps) {
-    const [location, setLocation] = React.useState(initialData?.location || "");
-    const [packaging, setPackaging] = React.useState(initialData?.packaging || "");
-    const [seals, setSeals] = React.useState(initialData?.seals?.join(", ") || "");
-
-    React.useEffect(() => {
-        if (open) {
-            setLocation(initialData?.location || "");
-            setPackaging(initialData?.packaging || "");
-            setSeals(initialData?.seals?.join(", ") || "");
-        }
-    }, [open, initialData]);
-
-    const handleConfirm = async () => {
-        const parsedSeals = seals.split(",").map(s => s.trim()).filter(Boolean);
-        await onConfirm(location, packaging, parsedSeals);
-        onOpenChange(false);
-    };
-
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[425px]">
-                <DialogHeader>
-                    <DialogTitle>Update Storage Details</DialogTitle>
-                    <DialogDescription>
-                        Update the physical location and packaging information for this evidence.
-                    </DialogDescription>
-                </DialogHeader>
-                <div className="grid gap-4 py-4">
-                    <div className="grid gap-2">
-                        <Label htmlFor="location">Storage Location</Label>
-                        <Input id="location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Shelf A, Locker 42..." />
-                    </div>
-                    <div className="grid gap-2">
-                        <Label htmlFor="packaging">Packaging Type</Label>
-                        <Input id="packaging" value={packaging} onChange={(e) => setPackaging(e.target.value)} placeholder="Anti-static bag, Sealed box..." />
-                    </div>
-                    <div className="grid gap-2">
-                        <Label htmlFor="seals">Seal / Tag Numbers</Label>
-                        <Input id="seals" value={seals} onChange={(e) => setSeals(e.target.value)} placeholder="TAG-001, TAG-002..." />
-                        <p className="text-[10px] text-muted-foreground">Separate multiple tags with commas.</p>
-                    </div>
-                </div>
-                <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isLoading}>
-                        Cancel
-                    </Button>
-                    <Button onClick={handleConfirm} disabled={isLoading}>
-                        {isLoading ? "Updating..." : "Save Changes"}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    );
-}
-
-interface DispositionDialogProps {
+export interface DispositionDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onConfirm: (status: string, authority: string, method: string) => Promise<void>;
@@ -197,7 +129,7 @@ export function SetDispositionDialog({ open, onOpenChange, onConfirm, isLoading,
                     </div>
                     <div className="grid gap-2">
                         <Label htmlFor="method">Method / Protocol</Label>
-                        <Input id="method" value={method} onChange={(e) => setMethod(e.target.value)} placeholder="Physical return, NIST destruction..." />
+                        <Input id="method" value={method} onChange={(e) => setMethod(e.target.value)} placeholder="Digital wipe, De-indexing..." />
                     </div>
                 </div>
                 <DialogFooter>
@@ -265,7 +197,8 @@ export function RequestAccessDialog({ open, onOpenChange, onConfirm, isLoading }
         </Dialog>
     );
 }
-interface CustodyRequestsDialogProps {
+
+export interface CustodyRequestsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   requests: any[];
