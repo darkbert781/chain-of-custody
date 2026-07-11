@@ -1,214 +1,165 @@
-import { useEffect, useState, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { getEvidenceActor } from '@/lib/ic/actors';
-import { toast } from 'sonner';
-import {
-    Bell,
-    BellOff,
-    CheckCheck,
-    RefreshCw,
-    ArrowRightLeft,
-    ShieldAlert,
-    Trash2,
-    Clock,
-    Info,
-} from 'lucide-react';
+import { Bell, ShieldAlert, FileText, CheckCircle2, Trash2 } from 'lucide-react';
+import { formatDistanceToNow } from 'date-fns';
+import { useNotificationStore } from '@/stores/notificationStore';
 import { cn } from '@/lib/utils';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Badge } from '@/components/ui/badge';
 
-const STORAGE_KEY = 'forensicchain_dismissed_notifications';
-
-type NotifType = 'transfer_pending' | 'integrity_warning' | 'info';
-
-interface Notification {
-    id: string;
-    type: NotifType;
-    title: string;
-    body: string;
-    timestamp: number;
-    evidenceId?: string;
-}
-
-const formatRelativeTime = (ts: number) => {
-    const diff = Date.now() - ts;
-    if (diff < 60_000) return 'Just now';
-    if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
-    if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
-    return `${Math.floor(diff / 86_400_000)}d ago`;
+const getIcon = (type: string) => {
+    switch (type) {
+        case 'success':
+            return <CheckCircle2 className="w-5 h-5 text-emerald-500" />;
+        case 'warning':
+            return <ShieldAlert className="w-5 h-5 text-amber-500" />;
+        case 'error':
+            return <ShieldAlert className="w-5 h-5 text-destructive" />;
+        case 'info':
+        default:
+            return <FileText className="w-5 h-5 text-blue-500" />;
+    }
 };
 
-const TYPE_CONFIG: Record<NotifType, { icon: any; color: string; bg: string }> = {
-    transfer_pending: { icon: ArrowRightLeft, color: 'text-blue-500', bg: 'bg-blue-500/10' },
-    integrity_warning: { icon: ShieldAlert, color: 'text-red-500', bg: 'bg-red-500/10' },
-    info: { icon: Info, color: 'text-muted-foreground', bg: 'bg-muted' },
-};
-
-const getDismissed = (): string[] => {
-    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
-    catch { return []; }
-};
-const addDismissed = (id: string) => {
-    const prev = getDismissed();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([...prev, id]));
+const getBgColor = (type: string) => {
+    switch (type) {
+        case 'success':
+            return 'bg-emerald-500/10 border-emerald-500/20';
+        case 'warning':
+            return 'bg-amber-500/10 border-amber-500/20';
+        case 'error':
+            return 'bg-destructive/10 border-destructive/20';
+        case 'info':
+        default:
+            return 'bg-blue-500/10 border-blue-500/20';
+    }
 };
 
 const Notifications = () => {
-    const [notifications, setNotifications] = useState<Notification[]>([]);
-    const [dismissed, setDismissed] = useState<string[]>(getDismissed);
-    const [isLoading, setIsLoading] = useState(true);
-
-    const fetchNotifications = useCallback(async () => {
-        setIsLoading(true);
-        const newNotifs: Notification[] = [];
-        try {
-            const actor = await getEvidenceActor();
-            const transfers = await actor.getMyIncomingTransfers() as any[];
-            (transfers || []).forEach((t: any) => {
-                const id = `transfer-${t.id}`;
-                newNotifs.push({
-                    id,
-                    type: 'transfer_pending',
-                    title: 'Pending Custody Transfer',
-                    body: `Evidence ${t.evidenceId} has been transferred to you. Reason: "${t.reason}"`,
-                    timestamp: typeof t.timestamp === 'bigint' ? Number(t.timestamp / 1_000_000n) : Date.now(),
-                    evidenceId: t.evidenceId,
-                });
-            });
-        } catch (err) {
-            console.warn('Could not load transfers for notifications:', err);
-        }
-
-        // Static info notification to ensure something always shows
-        newNotifs.push({
-            id: 'system-notice-001',
-            type: 'info',
-            title: 'ForensicChain System',
-            body: 'Real-time notifications active. Pending custody transfers appear here automatically.',
-            timestamp: Date.now() - 120_000,
-        });
-
-        setNotifications(newNotifs);
-        setIsLoading(false);
-    }, []);
-
-    useEffect(() => {
-        fetchNotifications();
-        // Poll every 30 seconds
-        const interval = setInterval(fetchNotifications, 30_000);
-        return () => clearInterval(interval);
-    }, [fetchNotifications]);
-
-    const visible = notifications.filter(n => !dismissed.includes(n.id));
-    const pendingCount = visible.filter(n => n.type === 'transfer_pending').length;
-
-    const dismiss = (id: string) => {
-        addDismissed(id);
-        setDismissed(prev => [...prev, id]);
-    };
-
-    const dismissAll = () => {
-        notifications.forEach(n => addDismissed(n.id));
-        setDismissed(notifications.map(n => n.id));
-        toast.success('All notifications dismissed');
-    };
+    const { notifications, markAllAsRead, markAsRead, clearAll } = useNotificationStore();
 
     return (
         <DashboardLayout>
-            <div className="space-y-8 pb-10">
-                <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 px-1">
-                    <div className="space-y-1.5">
-                        <h1 className="text-4xl font-extrabold tracking-tight text-foreground/90">
-                            Notification <span className="text-primary italic">Centre</span>
-                        </h1>
-                        <p className="text-muted-foreground flex items-center gap-2 font-medium">
-                            <Bell className="w-4 h-4 text-primary" />
-                            Real-time alerts for pending transfers and system events.
-                            {pendingCount > 0 && (
-                                <span className="ml-1 bg-primary text-primary-foreground text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                                    {pendingCount} pending
-                                </span>
-                            )}
-                        </p>
+            <div className="space-y-8 pb-10 max-w-5xl mx-auto w-full px-2 sm:px-4 lg:px-8 pt-4">
+                {/* Header */}
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 bg-white p-6 rounded-3xl border border-border/50 shadow-sm">
+                    <div className="flex items-center gap-4">
+                        <div className="p-4 bg-primary/10 rounded-2xl">
+                            <Bell className="w-8 h-8 text-primary" />
+                        </div>
+                        <div>
+                            <h1 className="text-3xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+                                Notification <span className="text-primary italic">Centre</span>
+                            </h1>
+                            <p className="text-muted-foreground font-medium text-sm mt-1">
+                                Real-time audit alerts, custody requests, and system events.
+                            </p>
+                        </div>
                     </div>
-                    <div className="flex gap-3">
-                        {visible.length > 0 && (
-                            <Button variant="outline" onClick={dismissAll} className="gap-2 rounded-2xl h-11 px-5 text-xs font-bold uppercase tracking-widest">
-                                <CheckCheck className="w-4 h-4" />Clear All
+                    <div className="flex items-center gap-3">
+                        {notifications.some(n => !n.read) && (
+                            <Button variant="outline" onClick={markAllAsRead} className="gap-2 rounded-2xl h-11 px-6 font-bold text-xs uppercase tracking-widest border-primary/20 text-primary hover:bg-primary/5">
+                                Mark All Read
                             </Button>
                         )}
-                        <Button onClick={fetchNotifications} disabled={isLoading} className="gap-2 rounded-2xl h-11 px-6 font-bold text-xs uppercase tracking-widest">
-                            <RefreshCw className={cn('w-4 h-4', isLoading && 'animate-spin')} />
-                            Refresh
-                        </Button>
+                        {notifications.length > 0 && (
+                            <Button variant="ghost" onClick={clearAll} className="gap-2 rounded-2xl h-11 px-6 font-bold text-xs uppercase tracking-widest text-destructive hover:bg-destructive/10 hover:text-destructive">
+                                <Trash2 className="w-4 h-4" /> Clear All
+                            </Button>
+                        )}
                     </div>
                 </div>
 
                 {/* Notification List */}
-                {isLoading ? (
-                    <div className="py-20 text-center text-sm text-muted-foreground">Checking for new notifications...</div>
-                ) : visible.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-24 text-center opacity-40 space-y-4">
-                        <BellOff className="w-14 h-14" />
-                        <p className="text-sm font-semibold">You're all caught up</p>
-                        <p className="text-xs text-muted-foreground max-w-xs">No pending alerts. ForensicChain will notify you when custody transfers arrive or system events require attention.</p>
-                    </div>
-                ) : (
-                    <div className="space-y-3">
-                        <AnimatePresence mode="popLayout">
-                            {visible.map(n => {
-                                const config = TYPE_CONFIG[n.type];
-                                const Icon = config.icon;
-                                return (
-                                    <motion.div
-                                        key={n.id}
-                                        layout
-                                        initial={{ opacity: 0, x: -16 }}
-                                        animate={{ opacity: 1, x: 0 }}
-                                        exit={{ opacity: 0, x: 16, height: 0 }}
-                                        transition={{ duration: 0.25 }}
-                                        className="rounded-xl border border-border bg-card p-5 flex items-start gap-4"
-                                    >
-                                        <div className={cn('w-10 h-10 rounded-xl flex items-center justify-center shrink-0', config.bg)}>
-                                            <Icon className={cn('w-5 h-5', config.color)} />
-                                        </div>
-                                        <div className="flex-1 min-w-0">
-                                            <div className="flex items-start justify-between gap-2">
-                                                <p className="font-semibold text-sm text-foreground">{n.title}</p>
-                                                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground shrink-0">
-                                                    <Clock className="w-3 h-3" />
-                                                    {formatRelativeTime(n.timestamp)}
+                <div className="space-y-4">
+                    <AnimatePresence>
+                        {notifications.length === 0 ? (
+                            <motion.div
+                                initial={{ opacity: 0, y: 10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                className="flex flex-col items-center justify-center p-12 text-center bg-white rounded-3xl border border-border/50 border-dashed"
+                            >
+                                <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-4">
+                                    <Bell className="w-8 h-8 text-slate-300" />
+                                </div>
+                                <h3 className="text-lg font-bold text-slate-900 mb-1">All Caught Up!</h3>
+                                <p className="text-slate-500 text-sm max-w-[250px]">
+                                    You have no new notifications. Pending transfers and alerts will appear here.
+                                </p>
+                            </motion.div>
+                        ) : (
+                            notifications.map((notif) => (
+                                <motion.div
+                                    key={notif.id}
+                                    layout
+                                    initial={{ opacity: 0, y: 10 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, scale: 0.95 }}
+                                    onClick={() => !notif.read && markAsRead(notif.id)}
+                                    className="cursor-pointer"
+                                >
+                                    <Card className={cn(
+                                        "overflow-hidden transition-all duration-200 border group",
+                                        notif.read 
+                                            ? "bg-white border-border/50 shadow-sm opacity-70" 
+                                            : "bg-white border-primary/20 shadow-md ring-1 ring-primary/10"
+                                    )}>
+                                        <CardContent className="p-0">
+                                            <div className="flex flex-col sm:flex-row p-5 sm:p-6 gap-4 sm:gap-6">
+                                                {/* Icon */}
+                                                <div className="flex-shrink-0">
+                                                    <div className={cn(
+                                                        "w-12 h-12 rounded-2xl flex items-center justify-center border",
+                                                        getBgColor(notif.type)
+                                                    )}>
+                                                        {getIcon(notif.type)}
+                                                    </div>
+                                                </div>
+
+                                                {/* Content */}
+                                                <div className="flex-1 min-w-0">
+                                                    <div className="flex items-center justify-between gap-4 mb-1">
+                                                        <div className="flex items-center gap-3">
+                                                            <h3 className={cn(
+                                                                "font-bold truncate text-base",
+                                                                notif.read ? "text-slate-700" : "text-slate-900"
+                                                            )}>
+                                                                {notif.title}
+                                                            </h3>
+                                                            {!notif.read && (
+                                                                <Badge variant="default" className="bg-primary/10 text-primary hover:bg-primary/20 text-[10px] uppercase tracking-wider h-5 rounded-full px-2">
+                                                                    New
+                                                                </Badge>
+                                                            )}
+                                                        </div>
+                                                        <span className="text-xs font-medium text-slate-400 whitespace-nowrap hidden sm:block">
+                                                            {formatDistanceToNow(new Date(notif.timestamp), { addSuffix: true })}
+                                                        </span>
+                                                    </div>
+
+                                                    <p className={cn(
+                                                        "text-sm leading-relaxed mb-3",
+                                                        notif.read ? "text-slate-500" : "text-slate-700 font-medium"
+                                                    )}>
+                                                        {notif.message}
+                                                    </p>
+
+                                                    <div className="flex items-center justify-between mt-4">
+                                                        <span className="text-[11px] font-medium text-slate-400 sm:hidden">
+                                                            {formatDistanceToNow(new Date(notif.timestamp), { addSuffix: true })}
+                                                        </span>
+                                                    </div>
                                                 </div>
                                             </div>
-                                            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{n.body}</p>
-                                            {n.evidenceId && (
-                                                <div className="mt-2">
-                                                    <span className="font-mono text-[10px] bg-primary/5 text-primary px-2 py-0.5 rounded border border-primary/20">
-                                                        {n.evidenceId}
-                                                    </span>
-                                                </div>
-                                            )}
-                                        </div>
-                                        <Button size="icon" variant="ghost" className="shrink-0 h-8 w-8 text-muted-foreground hover:text-destructive"
-                                            onClick={() => dismiss(n.id)} title="Dismiss">
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                        </Button>
-                                    </motion.div>
-                                );
-                            })}
-                        </AnimatePresence>
-                    </div>
-                )}
-
-                {/* Dismissed section */}
-                {dismissed.length > 0 && (
-                    <div className="text-center text-xs text-muted-foreground">
-                        {dismissed.length} notification{dismissed.length !== 1 ? 's' : ''} dismissed.{' '}
-                        <button className="text-primary underline underline-offset-2" onClick={() => { localStorage.removeItem(STORAGE_KEY); setDismissed([]); }}>
-                            Restore all
-                        </button>
-                    </div>
-                )}
+                                        </CardContent>
+                                    </Card>
+                                </motion.div>
+                            ))
+                        )}
+                    </AnimatePresence>
+                </div>
             </div>
         </DashboardLayout>
     );

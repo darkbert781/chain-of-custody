@@ -187,12 +187,18 @@ actor {
     toHex(Sha256.fromBlob(#sha256, b))
   };
 
+  func padLeft(t : Text, targetLen : Nat, padChar : Text) : Text {
+    var res = t;
+    while (res.size() < targetLen) {
+      res := padChar # res;
+    };
+    res
+  };
+
   func genEvidenceId() : Text {
     let n = nextEvidenceId;
     nextEvidenceId += 1;
-    let input = Int.toText(Time.now()) # "-" # Nat.toText(n);
-    let fullHash = toHex(Sha256.fromBlob(#sha256, Text.encodeUtf8(input)));
-    "ev-" # Text.replace(Text.replace(fullHash, #text("-"), ""), #text(" "),"") // take raw hex
+    "ev-" # padLeft(Nat.toText(n + 1), 3, "0")
   };
 
   func genCustodyId() : Text {

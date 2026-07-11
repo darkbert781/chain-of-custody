@@ -184,10 +184,10 @@ export function EvidenceCard({
             <div className="absolute -top-24 -right-24 w-64 h-64 bg-primary/20 rounded-full blur-[80px] opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" />
             <div className="absolute -bottom-24 -left-24 w-64 h-64 bg-purple-500/10 rounded-full blur-[80px] opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" />
 
-            <div className="flex flex-col lg:flex-row min-h-[160px]">
+            <div className="flex flex-col lg:flex-row min-h-[100px]">
                 {/* Left Side: Identity & Protocol */}
-                <div className="w-full lg:w-[240px] px-6 py-6 border-b lg:border-b-0 lg:border-r border-border/30 bg-muted/10 backdrop-blur-md flex flex-col justify-between">
-                    <div className="flex items-center lg:items-start gap-4 lg:flex-col lg:gap-3">
+                <div className="w-full lg:w-[220px] px-4 py-4 border-b lg:border-b-0 lg:border-r border-border/30 bg-muted/10 backdrop-blur-md flex flex-col justify-between">
+                    <div className="flex items-center lg:items-start gap-4 lg:flex-col lg:gap-2">
                         <div className="w-12 h-12 rounded-2xl bg-primary/5 flex items-center justify-center border border-primary/10 shadow-inner group-hover:bg-primary/10 transition-all duration-500">
                             <FileBox className="w-6 h-6 text-primary" />
                         </div>
@@ -216,8 +216,8 @@ export function EvidenceCard({
                 </div>
 
                 {/* Main Content Area: Landscape */}
-                <div className="flex-1 p-6 flex flex-col justify-between">
-                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
+                <div className="flex-1 p-4 flex flex-col justify-between">
+                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                         <div className="flex-1 min-w-0">
                             <h3 className="text-lg font-bold text-foreground leading-tight tracking-tight mb-2 group-hover:text-primary transition-colors duration-300 flex items-center gap-3">
                                 Case File: {evidence.caseNumber}

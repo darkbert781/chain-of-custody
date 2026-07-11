@@ -208,21 +208,23 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
 
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
-                            <Label htmlFor="deviceMAC">Target MAC Address</Label>
+                            <Label htmlFor="deviceMAC" className="text-slate-700 font-bold">Device MAC (Optional)</Label>
                             <Input
                                 id="deviceMAC"
                                 placeholder="00:1B:44:11:3A:B7"
                                 value={formData.deviceMAC}
-                                onChange={(e) => setFormData({...formData, deviceMAC: e.target.value})}
+                                onChange={(e) => setFormData({ ...formData, deviceMAC: e.target.value })}
+                                className="bg-slate-50 border-slate-200 focus-visible:ring-primary/20"
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="deviceIP">Target IP Address</Label>
+                            <Label htmlFor="deviceIP" className="text-slate-700 font-bold">Device IP (Optional)</Label>
                             <Input
                                 id="deviceIP"
                                 placeholder="192.168.1.100"
                                 value={formData.deviceIP}
                                 onChange={(e) => setFormData({...formData, deviceIP: e.target.value})}
+                                className="bg-slate-50 border-slate-200 focus-visible:ring-primary/20"
                             />
                         </div>
                     </div>

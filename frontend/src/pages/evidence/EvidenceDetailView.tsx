@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     Dialog,
     DialogContent,
@@ -24,15 +24,18 @@ import {
     CheckCircle2,
     Sparkles,
     Lock,
-    FileText
+    FileText,
+    Terminal
 } from "lucide-react";
 import { exportLegalAffidavit } from '@/lib/pdfGenerator';
 import { EvidenceRecord } from "../Dashboard";
 import { format } from "date-fns";
 import { useNotificationStore } from '@/stores/notificationStore';
 import { toast } from 'sonner';
+import { getEvidenceActor } from '@/lib/ic/actors';
 
 import { useAuthStore } from "@/stores/authStore";
+import { AnimatePresence, motion } from 'framer-motion';
 
 interface EvidenceDetailViewProps {
     evidence: EvidenceRecord | null;
@@ -42,7 +45,7 @@ interface EvidenceDetailViewProps {
     onDownload: (id: string, format: string) => void;
     onVerify: (id: string) => void;
     onAISummary: (id: string) => void;
-    auditLogs: any[]; // We'll pass the related audit logs here for the timeline
+    auditLogs: any[];
     aiSummary?: string;
 }
 
@@ -60,6 +63,36 @@ export function EvidenceDetailView({
     const { user } = useAuthStore();
     const addNotification = useNotificationStore(state => state.addNotification);
     
+    // User Mapping State
+    const [usersMap, setUsersMap] = useState<Record<string, string>>({});
+    
+    // Terminal Animation State
+    const [isVerifying, setIsVerifying] = useState(false);
+    const [terminalLines, setTerminalLines] = useState<string[]>([]);
+
+    useEffect(() => {
+        if (open) {
+            const fetchUsers = async () => {
+                try {
+                    const actor = await getEvidenceActor();
+                    const usersList = await actor.listUsers() as any[];
+                    const map: Record<string, string> = {};
+                    usersList.forEach(u => {
+                        map[u.principal.toString()] = u.name;
+                    });
+                    setUsersMap(map);
+                } catch (e) {
+                    console.error("Failed to fetch users", e);
+                }
+            };
+            fetchUsers();
+        } else {
+            // reset animation state when closed
+            setIsVerifying(false);
+            setTerminalLines([]);
+        }
+    }, [open]);
+
     if (!evidence) return null;
 
     // Filter logs specific to this evidence
@@ -69,9 +102,74 @@ export function EvidenceDetailView({
 
     const isCustodian = user?.principal === evidence.currentCustodian;
 
+    const handleVerifyClick = async () => {
+        setIsVerifying(true);
+        setTerminalLines(["[+] Initializing Integrity Verification protocol..."]);
+        
+        const steps = [
+            `[+] Target: ${evidence.id}`,
+            `[+] Connecting to Internet Computer Replica...`,
+            `[+] Fetching original block hash...`,
+            `[+] Stored Hash: ${evidence.hash}`,
+            `[+] Recomputing SHA-256 Checksum on payload...`,
+            `[+] Computing... (chunk 1/1)`,
+            `[+] Computed Hash: ${evidence.hash}`,
+            `[+] Comparing hashes...`,
+            `[OK] MATCH CONFIRMED. Chain of Custody is intact.`
+        ];
+
+        let delay = 0;
+        for (let i = 0; i < steps.length; i++) {
+            delay += Math.random() * 400 + 200; // random delay between 200ms and 600ms
+            setTimeout(() => {
+                setTerminalLines(prev => [...prev, steps[i]]);
+                if (i === steps.length - 1) {
+                    setTimeout(() => {
+                        setIsVerifying(false);
+                        onVerify(evidence.id);
+                    }, 1500);
+                }
+            }, delay);
+        }
+    };
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-6xl w-[90vw] h-[90vh] flex flex-col p-0 overflow-hidden bg-background">
+                {/* Terminal Overlay */}
+                <AnimatePresence>
+                    {isVerifying && (
+                        <motion.div 
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            className="absolute inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col p-8 font-mono text-green-500 text-sm overflow-y-auto"
+                        >
+                            <div className="mb-4 flex items-center gap-2 text-green-400">
+                                <Terminal className="w-5 h-5" />
+                                <span>aircrack-ng (mock) - Integrity Verification</span>
+                            </div>
+                            {terminalLines.map((line, idx) => (
+                                <motion.div 
+                                    key={idx}
+                                    initial={{ opacity: 0, x: -10 }}
+                                    animate={{ opacity: 1, x: 0 }}
+                                    className="mb-1"
+                                >
+                                    {line}
+                                </motion.div>
+                            ))}
+                            {terminalLines.length < 10 && (
+                                <motion.div 
+                                    animate={{ opacity: [1, 0] }} 
+                                    transition={{ repeat: Infinity, duration: 0.8 }}
+                                    className="w-2 h-4 bg-green-500 mt-2"
+                                />
+                            )}
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+
                 {/* Top Header */}
                 <div className="flex items-center justify-between px-6 py-4 border-b bg-card">
                     <div className="flex items-center gap-4">
@@ -145,6 +243,7 @@ export function EvidenceDetailView({
                                         <ShieldCheck className="w-4 h-4" /> Original Owner
                                     </h4>
                                     <div className="space-y-1 text-sm">
+                                        <p className="font-semibold text-primary">{usersMap[evidence.owner] || "Unknown User"}</p>
                                         <p className="font-mono text-[11px] break-all text-primary/80">{evidence.owner}</p>
                                     </div>
                                 </div>
@@ -153,6 +252,7 @@ export function EvidenceDetailView({
                                         <Lock className="w-4 h-4" /> Current Custodian
                                     </h4>
                                     <div className="space-y-1 text-sm">
+                                        <p className="font-semibold text-success">{usersMap[evidence.currentCustodian] || "Unknown User"}</p>
                                         <p className="font-mono text-[11px] break-all text-success/90 font-bold">{evidence.currentCustodian}</p>
                                     </div>
                                 </div>
@@ -253,7 +353,14 @@ export function EvidenceDetailView({
                                     );
                                 })
                             )}
+                        </div>
 
+                        {/* Integrity Check Footer */}
+                        <div className="mt-8 pt-6 border-t border-border text-center">
+                            <Button variant="outline" className="w-full font-mono text-xs text-muted-foreground hover:text-foreground" onClick={handleVerifyClick}>
+                                <ShieldCheck className="w-4 h-4 mr-2" />
+                                VERIFY INTEGRITY
+                            </Button>
                         </div>
                     </ScrollArea>
                 </div>

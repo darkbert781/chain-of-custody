@@ -1,4 +1,5 @@
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Fingerprint,
@@ -27,6 +28,7 @@ export const LoginCard = () => {
     logAuditEvent 
   } = useAuth();
   
+  const navigate = useNavigate();
   const [regData, setRegData] = useState({ name: '', department: '' });
 
   const handleRegister = async () => {
@@ -55,10 +57,12 @@ export const LoginCard = () => {
 
       if (userData.isActive) {
         setAuthStatus('authenticated');
-        toast.success('Registration successful. You are the System Admin.');
+        toast.success('Registration successful. Redirecting to dashboard...');
+        setTimeout(() => navigate('/dashboard'), 1000);
       } else {
         setAuthStatus('awaiting_approval');
         toast.info('Registration submitted. Awaiting Administrator approval.');
+        setTimeout(() => navigate('/awaiting-approval'), 1000);
       }
 
       await logAuditEvent('user_registered', principal, `Registered: ${regData.name} in ${regData.department}`);
