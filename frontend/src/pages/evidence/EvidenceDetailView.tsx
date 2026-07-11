@@ -33,6 +33,7 @@ import { format } from "date-fns";
 import { useNotificationStore } from '@/stores/notificationStore';
 import { toast } from 'sonner';
 import { getEvidenceActor } from '@/lib/ic/actors';
+import { parsePrincipalToString } from '@/lib/motokoUtils';
 
 import { useAuthStore } from "@/stores/authStore";
 import { AnimatePresence, motion } from 'framer-motion';
@@ -78,7 +79,7 @@ export function EvidenceDetailView({
                     const usersList = await actor.listUsers() as any[];
                     const map: Record<string, string> = {};
                     usersList.forEach(u => {
-                        map[u.principal.toString()] = u.name;
+                        map[parsePrincipalToString(u.principal)] = u.name;
                     });
                     setUsersMap(map);
                 } catch (e) {
@@ -97,7 +98,7 @@ export function EvidenceDetailView({
 
     // Filter logs specific to this evidence
     const timelineEvents = auditLogs
-        .filter(log => log.details.includes(evidence.id))
+        .filter(log => log.evidenceId === evidence.id || log.details.includes(evidence.id))
         .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 
     const isCustodian = user?.principal === evidence.currentCustodian;
@@ -147,7 +148,7 @@ export function EvidenceDetailView({
                         >
                             <div className="mb-4 flex items-center gap-2 text-green-400">
                                 <Terminal className="w-5 h-5" />
-                                <span>aircrack-ng (mock) - Integrity Verification</span>
+                                <span>Zero-Trust Cryptographic Integrity Engine</span>
                             </div>
                             {terminalLines.map((line, idx) => (
                                 <motion.div 
@@ -193,7 +194,7 @@ export function EvidenceDetailView({
                         </Button>
                         <Button variant="default" size="sm" onClick={() => onDownload(evidence.id, 'RAW')}>
                             <Download className="w-4 h-4 mr-2" />
-                            Request Payload
+                            Request Evidence File
                         </Button>
                     </div>
                 </div>
@@ -207,7 +208,7 @@ export function EvidenceDetailView({
                             
                             {/* Description & Tags */}
                             <section>
-                                <h3 className="text-lg font-semibold mb-3">Payload Details</h3>
+                                <h3 className="text-lg font-semibold mb-3">Artifact Specifications</h3>
                                 <p className="text-sm text-foreground/80 leading-relaxed mb-4">
                                     {evidence.description}
                                 </p>

@@ -15,6 +15,7 @@ import { UploadCloud, File, AlertCircle, Loader2 } from 'lucide-react';
 import { getEvidenceActor } from '@/lib/ic/actors';
 import { useNotificationStore } from '@/stores/notificationStore';
 import { toast } from 'sonner';
+import { useAuthStore } from '@/stores/authStore';
 
 interface NewEvidenceDialogProps {
     open: boolean;
@@ -23,6 +24,7 @@ interface NewEvidenceDialogProps {
 }
 
 export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidenceDialogProps) {
+    const { user } = useAuthStore();
     const [isLoading, setIsLoading] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(0);
     const [file, setFile] = useState<File | null>(null);
@@ -87,9 +89,9 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
                 hashHex,
                 file.type || 'application/octet-stream',
                 fileExt,
-                [], // collectorName
-                [], // collectorRole
-                [], // collectionDateTime
+                user?.name ? [user.name] : [], // collectorName
+                user?.role ? [user.role] : [], // collectorRole
+                [BigInt(Date.now() * 1_000_000)], // collectionDateTime
                 formData.legalAuthority ? [formData.legalAuthority] : [],
                 [], // deviceSerial
                 [], // deviceIMEI
@@ -143,7 +145,7 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>Secure New Evidence</DialogTitle>
+                    <DialogTitle>New Evidence</DialogTitle>
                     <DialogDescription>
                         Upload a digital payload. An immutable chain of custody record will be created instantly.
                     </DialogDescription>

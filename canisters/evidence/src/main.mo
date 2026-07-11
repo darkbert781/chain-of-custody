@@ -381,8 +381,7 @@ actor {
   };
 
   public query ({ caller }) func listUsers() : async [User] {
-    let admin = requireRegistered(caller);
-    requireRole(admin, [#Admin]);
+    let _user = requireRegistered(caller);
     Iter.toArray(Map.values(userMap))
   };
 

@@ -182,6 +182,7 @@ const EvidenceBoard = () => {
             actionType: log.eventType || 'Unknown',
             userId: parsePrincipalToString(log.userId),
             userName: parsePrincipalToString(log.userId), // For simplicity here
+            evidenceId: unwrapMotokoOptional(log.evidenceId),
             details: log.details,
             timestamp: parseMotokoTimestamp(log.timestamp)?.toLocaleString() || '',
             success: log.success
@@ -474,8 +475,8 @@ const EvidenceBoard = () => {
               Sync Ledger
             </Button>
             <Button onClick={() => setIsNewEvidenceOpen(true)} className="rounded-xl h-10 px-6 font-bold text-xs uppercase tracking-widest bg-primary hover:bg-primary/90 text-white shadow-sm border-0">
-              <Plus className="w-5 h-5 mr-2" />
-              Secure New Evidence
+              <Plus className="w-4 h-4 mr-2" />
+              New Evidence
             </Button>
           </div>
         </div>

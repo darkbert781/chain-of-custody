@@ -289,12 +289,7 @@ export function EvidenceCard({
                                         <Archive className="mr-3 h-4 w-4 text-destructive" />
                                         <span className="text-sm font-semibold">Set Disposition</span>
                                     </DropdownMenuItem>
-                                    <DropdownMenuSeparator className="bg-border/30" />
-                                    <DropdownMenuItem onClick={() => onShowQR(evidence.id)} className="rounded-xl mx-1 py-2.5 cursor-pointer">
-                                        <Share2 className="mr-3 h-4 w-4 text-muted-foreground" />
-                                        <span className="text-sm font-semibold">Label & Sharing</span>
-                                    </DropdownMenuItem>
-                                    
+
                                     {/* Request Deletion for Creator */}
                                     {isCurrentUserCreator && !evidence.deletionRequestedBy && (
                                         <>

@@ -170,9 +170,9 @@ export function RequestAccessDialog({ open, onOpenChange, onConfirm, isLoading }
             <DialogContent className="sm:max-w-[425px]">
                 <DialogHeader>
                     <DialogTitle>Request Evidence Access</DialogTitle>
-                    <DialogDescription>
-                        This payload is restricted. Please provide a legal or investigative justification for accessing the raw payload. Your request will be reviewed by an Administrator.
-                    </DialogDescription>
+                    <p className="text-sm text-muted-foreground leading-relaxed">
+                        This evidence file is restricted. Please provide a legal or investigative justification for accessing the raw evidence file. Your request will be reviewed by an Administrator.
+                    </p>
                 </DialogHeader>
                 <div className="grid gap-4 py-4">
                     <div className="grid gap-2">
