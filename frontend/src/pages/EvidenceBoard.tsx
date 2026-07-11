@@ -64,7 +64,8 @@ import {
   List as ListIcon,
   Download,
   FileBox,
-  ShieldCheck
+  ShieldCheck,
+  AlertCircle
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -112,6 +113,8 @@ const EvidenceBoard = () => {
   const [isAccessRequestOpen, setIsAccessRequestOpen] = useState(false);
   const [isCustodyRequestsOpen, setIsCustodyRequestsOpen] = useState(false);
   const [pendingCustodyRequests, setPendingCustodyRequests] = useState<any[]>([]);
+  const [usersList, setUsersList] = useState<{id: string, name: string, department: string}[]>([]);
+  const [incomingTransfers, setIncomingTransfers] = useState<any[]>([]);
   const [isActionLoading, setIsActionLoading] = useState(false);
 
   // Other States
@@ -136,6 +139,17 @@ const EvidenceBoard = () => {
     try {
       const actor = await getEvidenceActor();
       const listResult: any = await actor.listEvidence();
+      
+      const usersRes = await actor.listUsers() as any[];
+      const normalizedUsers = usersRes.map((u: any) => ({
+          id: parsePrincipalToString(u.id || u.principal),
+          name: u.name,
+          department: u.department || 'Unknown'
+      }));
+      setUsersList(normalizedUsers);
+
+      const transfers = await actor.getMyIncomingTransfers() as any[];
+      setIncomingTransfers(transfers);
       
       const normalized: EvidenceRecord[] = (listResult || []).map((raw: any) => ({
         id: raw.id,
@@ -285,28 +299,47 @@ const EvidenceBoard = () => {
     }
   };
 
-  const onTransferConfirm = async (recipient: Principal) => {
-    if (!selectedId) return;
-    setIsActionLoading(true);
+  const handleAcceptIncomingTransfer = async (custodyId: string) => {
     try {
+      setIsActionLoading(true);
       const actor = await getEvidenceActor();
-      const reason = "Peer-to-peer transfer requested via dashboard";
-      const result = await actor.transferCustody(selectedId, recipient, reason);
-      const updated = Array.isArray(result) ? result[0] : result;
-      if (updated) {
-        setItems(prev => prev.map(item => item.id === selectedId ? updated : item));
-        toast.success("Custody transfer initiated");
-        addNotification({
-          title: 'Custody Transferred',
-          message: `Custody of evidence ID ${selectedId} has been successfully transferred to ${recipient.toString()}`,
-          type: 'success'
-        });
-        setIsTransferOpen(false);
-      }
+      await actor.acceptTransfer(custodyId);
+      toast.success('Transfer Accepted', { description: 'You are now the current custodian.' });
+      loadEvidence();
     } catch (err) {
-      toast.error("Failed to transfer custody");
+      toast.error('Accept Transfer failed', { description: err instanceof Error ? err.message : String(err) });
     } finally {
       setIsActionLoading(false);
+    }
+  };
+
+  const handleRejectIncomingTransfer = async (custodyId: string) => {
+    try {
+      setIsActionLoading(true);
+      const actor = await getEvidenceActor();
+      await actor.rejectTransfer(custodyId, "Rejected via Dashboard");
+      toast.success('Transfer Rejected', { description: 'The transfer request was declined.' });
+      loadEvidence();
+    } catch (err) {
+      toast.error('Reject Transfer failed', { description: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const onTransferConfirm = async (recipientId: string) => {
+    if (!selectedId) return;
+    try {
+      setIsActionLoading(true);
+      const actor = await getEvidenceActor();
+      await actor.transferCustody(selectedId, Principal.fromText(recipientId), "Transferred via Evidence Board");
+      toast.success('Transfer Initiated', { description: 'The recipient must accept to complete custody transfer.' });
+      loadEvidence();
+    } catch (err) {
+      toast.error('Transfer failed', { description: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setIsActionLoading(false);
+      setIsTransferOpen(false);
     }
   };
 
@@ -481,6 +514,42 @@ const EvidenceBoard = () => {
           </div>
         </div>
 
+        {/* Incoming Transfers Banner */}
+        <AnimatePresence>
+          {incomingTransfers.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: -20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-blue-500/10 border border-blue-500/30 p-6 rounded-3xl shadow-lg mb-8"
+            >
+              <div className="flex items-center gap-3 text-blue-500 mb-4">
+                <AlertCircle className="w-6 h-6" />
+                <h3 className="font-bold text-lg">Action Required: Incoming Custody Transfers</h3>
+              </div>
+              <div className="grid gap-4">
+                {incomingTransfers.map((tx: any) => (
+                  <div key={tx.id} className="bg-card p-4 rounded-xl border flex items-center justify-between shadow-sm">
+                    <div>
+                      <p className="text-sm font-semibold">Transfer #{tx.id}</p>
+                      <p className="text-xs text-muted-foreground mt-1">Evidence ID: <span className="font-mono bg-muted px-1 rounded">{tx.evidenceId}</span></p>
+                      <p className="text-xs text-muted-foreground mt-1">Reason: "{tx.reason}"</p>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button size="sm" variant="outline" className="border-red-500/30 text-red-500 hover:bg-red-500/10" onClick={() => handleRejectIncomingTransfer(tx.id)} disabled={isActionLoading}>
+                        Reject
+                      </Button>
+                      <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white" onClick={() => handleAcceptIncomingTransfer(tx.id)} disabled={isActionLoading}>
+                        Accept Custody
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* Tactical Search & Filters */}
         <div className="relative group">
           <div className="absolute -inset-1 bg-gradient-to-r from-primary/20 via-transparent to-primary/20 rounded-3xl blur opacity-25 group-hover:opacity-40 transition-opacity duration-1000" />
@@ -498,6 +567,9 @@ const EvidenceBoard = () => {
             </div>
 
             <div className="flex items-center gap-4">
+              {/* Incoming Transfers Banner */}
+
+
               {/* View Controls */}
               <div className="flex items-center gap-1.5 p-1 rounded-xl bg-muted/40 border border-border/20">
                 <Button
@@ -633,6 +705,7 @@ const EvidenceBoard = () => {
           onOpenChange={setIsTransferOpen}
           onConfirm={onTransferConfirm}
           isLoading={isActionLoading}
+          users={usersList}
         />
         <SetDispositionDialog
           open={isDispositionOpen}

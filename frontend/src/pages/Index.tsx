@@ -7,6 +7,25 @@ import { LoginCard } from '@/components/auth/LoginCard';
 
 const RingScene = React.lazy(() => import('@/components/hero/RingScene'));
 
+class ErrorBoundary extends React.Component<{children: React.ReactNode}, {hasError: boolean}> {
+  constructor(props: {children: React.ReactNode}) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError(error: any) {
+    return { hasError: true };
+  }
+  componentDidCatch(error: any, errorInfo: any) {
+    console.warn("RingScene WebGL Error caught:", error);
+  }
+  render() {
+    if (this.state.hasError) {
+      return null;
+    }
+    return this.props.children;
+  }
+}
+
 export default function Index() {
   const [introDone, setIntroDone] = useState(false);
   const { handleInternetIdentityLogin, authStatus } = useAuth();
@@ -192,7 +211,9 @@ export default function Index() {
           
           {/* 3D Canvas */}
           <Suspense fallback={null}>
-            <RingScene />
+            <ErrorBoundary>
+              <RingScene />
+            </ErrorBoundary>
           </Suspense>
         </div>
 

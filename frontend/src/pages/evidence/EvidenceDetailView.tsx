@@ -78,8 +78,8 @@ export function EvidenceDetailView({
                     const actor = await getEvidenceActor();
                     const usersList = await actor.listUsers() as any[];
                     const map: Record<string, string> = {};
-                    usersList.forEach(u => {
-                        map[parsePrincipalToString(u.principal)] = u.name;
+                    usersList.forEach((u: any) => {
+                        map[parsePrincipalToString(u.id || u.principal)] = u.name;
                     });
                     setUsersMap(map);
                 } catch (e) {
@@ -214,12 +214,12 @@ export function EvidenceDetailView({
                                 </p>
                                 <div className="flex flex-wrap gap-2">
                                     {evidence.tags.map((tag, i) => (
-                                        <Badge key={i} variant="secondary" className="bg-primary/5 text-primary border-primary/20">
-                                            <Tag className="w-3 h-3 mr-1" />
+                                        <Badge key={i} variant="secondary" className="bg-primary/5 text-primary border-primary/20 capitalize font-medium px-2.5 py-1">
+                                            <Tag className="w-3 h-3 mr-1.5" />
                                             {tag}
                                         </Badge>
                                     ))}
-                                    <Badge variant="outline" className="capitalize">
+                                    <Badge variant="outline" className="capitalize font-medium px-2.5 py-1 border-border bg-background">
                                         Type: {evidence.evidenceType}
                                     </Badge>
                                 </div>

@@ -25,21 +25,21 @@ import { toast } from "sonner";
 export interface TransferDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    onConfirm: (recipient: Principal) => Promise<void>;
+    onConfirm: (recipient: string) => Promise<void>;
     isLoading: boolean;
+    users?: { id: string, name: string, department: string }[];
 }
 
-export function TransferDialog({ open, onOpenChange, onConfirm, isLoading }: TransferDialogProps) {
-    const [principal, setPrincipal] = React.useState("");
+export function TransferDialog({ open, onOpenChange, onConfirm, isLoading, users = [] }: TransferDialogProps) {
+    const [principalStr, setPrincipalStr] = React.useState("");
 
     const handleConfirm = async () => {
         try {
-            const p = Principal.fromText(principal.trim());
-            await onConfirm(p);
+            await onConfirm(principalStr);
             onOpenChange(false);
-            setPrincipal("");
+            setPrincipalStr("");
         } catch (e) {
-            toast.error("Invalid Principal ID");
+            toast.error("Transfer failed");
         }
     };
 
@@ -54,20 +54,29 @@ export function TransferDialog({ open, onOpenChange, onConfirm, isLoading }: Tra
                 </DialogHeader>
                 <div className="grid gap-4 py-4">
                     <div className="grid gap-2">
-                        <Label htmlFor="principal">Recipient Principal ID</Label>
-                        <Input
-                            id="principal"
-                            value={principal}
-                            onChange={(e) => setPrincipal(e.target.value)}
-                            placeholder="aaaaa-aa..."
-                        />
+                        <Label htmlFor="principal">Select Investigator</Label>
+                        <Select value={principalStr} onValueChange={setPrincipalStr}>
+                            <SelectTrigger id="principal">
+                                <SelectValue placeholder="Choose recipient..." />
+                            </SelectTrigger>
+                            <SelectContent className="max-h-[300px]">
+                                {users.map(u => (
+                                    <SelectItem key={u.id} value={u.id}>
+                                        <div className="flex flex-col">
+                                            <span className="font-semibold">{u.name} <span className="text-muted-foreground font-normal">| {u.department}</span></span>
+                                            <span className="text-[10px] text-muted-foreground font-mono truncate max-w-[300px]">{u.id}</span>
+                                        </div>
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     </div>
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isLoading}>
                         Cancel
                     </Button>
-                    <Button onClick={handleConfirm} disabled={!principal || isLoading}>
+                    <Button onClick={handleConfirm} disabled={!principalStr || isLoading}>
                         {isLoading ? "Transferring..." : "Confirm Transfer"}
                     </Button>
                 </DialogFooter>

@@ -37,3 +37,13 @@ icp canister call <AUDIT_ID> setEvidenceCanisterId '("<EVIDENCE_ID>")'
 2. Hard refresh your page (Ctrl + Shift + R).
 3. Click **Login**.
 4. Fill out the "Register user" form. You will automatically be assigned the Admin role.
+
+
+
+
+
+
+
+
+
+
