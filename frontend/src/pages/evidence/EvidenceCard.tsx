@@ -176,7 +176,8 @@ export function EvidenceCard({
             layout
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
-            className="group relative rounded-[2rem] bg-card border border-border/40 hover:border-primary/50 hover:shadow-[0_15px_40px_rgba(0,0,0,0.15)] transition-all duration-500 overflow-hidden flex flex-col"
+            className="group relative rounded-[2rem] bg-card border border-border/40 hover:border-primary/50 hover:shadow-[0_15px_40px_rgba(0,0,0,0.15)] transition-all duration-500 overflow-hidden flex flex-col cursor-pointer"
+            onClick={() => onViewDetail(evidence.id)}
         >
             {/* Glossy Overlay Effect & Vibrant Hover Accent */}
             <div className="absolute inset-0 bg-gradient-to-r from-white/5 via-transparent to-transparent pointer-events-none" />
@@ -240,7 +241,7 @@ export function EvidenceCard({
                         <div className="flex items-center gap-2 shrink-0">
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                    <Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl text-muted-foreground hover:bg-muted/50 transition-colors">
+                                    <Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl text-muted-foreground hover:bg-muted/50 transition-colors" onClick={(e) => e.stopPropagation()}>
                                         <MoreVertical className="w-5 h-5" />
                                     </Button>
                                 </DropdownMenuTrigger>
@@ -337,18 +338,10 @@ export function EvidenceCard({
                         {/* Consulting Buttons */}
                         <div className="flex items-center gap-2">
                             <Button
-                                variant="default"
-                                size="sm"
-                                className="h-8 text-[10px] uppercase font-bold tracking-widest rounded-lg shadow-sm"
-                                onClick={() => onViewDetail(evidence.id)}
-                            >
-                                View Tracking
-                            </Button>
-                            <Button
                                 variant="ghost"
                                 size="sm"
                                 className="h-9 px-4 text-[10px] font-black uppercase tracking-widest text-muted-foreground hover:text-primary hover:bg-primary/5 gap-2 rounded-xl"
-                                onClick={() => onDownload(evidence.id, "RAW")}
+                                onClick={(e) => { e.stopPropagation(); onDownload(evidence.id, "RAW"); }}
                             >
                                 <Download className="w-3.5 h-3.5" />
                                 Retrieve

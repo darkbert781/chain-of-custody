@@ -22,8 +22,11 @@ import {
     Database,
     ShieldAlert,
     CheckCircle2,
-    Sparkles
+    Sparkles,
+    Lock,
+    FileText
 } from "lucide-react";
+import { exportLegalAffidavit } from '@/lib/pdfGenerator';
 import { EvidenceRecord } from "../Dashboard";
 import { format } from "date-fns";
 import { useNotificationStore } from '@/stores/notificationStore';
@@ -86,13 +89,9 @@ export function EvidenceDetailView({
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button variant="outline" size="sm" onClick={() => onAISummary(evidence.id)}>
-                            <Sparkles className="w-4 h-4 mr-2" />
-                            Generate Forensic Report
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={() => onVerify(evidence.id)}>
-                            <ShieldCheck className="w-4 h-4 mr-2" />
-                            Verify Integrity
+                        <Button variant="outline" size="sm" onClick={() => exportLegalAffidavit(evidence, timelineEvents)} className="border-primary/20 hover:bg-primary/5">
+                            <FileText className="w-4 h-4 mr-2 text-primary" />
+                            Export Legal Affidavit
                         </Button>
                         <Button variant="default" size="sm" onClick={() => onDownload(evidence.id, 'RAW')}>
                             <Download className="w-4 h-4 mr-2" />
@@ -138,6 +137,26 @@ export function EvidenceDetailView({
                                     </div>
                                 </section>
                             )}
+
+                            {/* Ownership & Custody Info */}
+                            <section className="grid grid-cols-2 gap-4">
+                                <div className="p-4 rounded-xl border bg-primary/5 border-primary/20 space-y-3">
+                                    <h4 className="text-sm font-bold flex items-center gap-2 text-primary uppercase tracking-widest">
+                                        <ShieldCheck className="w-4 h-4" /> Original Owner
+                                    </h4>
+                                    <div className="space-y-1 text-sm">
+                                        <p className="font-mono text-[11px] break-all text-primary/80">{evidence.owner}</p>
+                                    </div>
+                                </div>
+                                <div className="p-4 rounded-xl border bg-success/10 border-success/30 space-y-3">
+                                    <h4 className="text-sm font-bold flex items-center gap-2 text-success uppercase tracking-widest">
+                                        <Lock className="w-4 h-4" /> Current Custodian
+                                    </h4>
+                                    <div className="space-y-1 text-sm">
+                                        <p className="font-mono text-[11px] break-all text-success/90 font-bold">{evidence.currentCustodian}</p>
+                                    </div>
+                                </div>
+                            </section>
 
                             {/* Origin Info */}
                             <section className="grid grid-cols-2 gap-4">

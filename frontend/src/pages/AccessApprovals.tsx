@@ -49,7 +49,7 @@ export default function AccessApprovals() {
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isActionLoading, setIsActionLoading] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'requests' | 'team'>('team');
+  const [activeTab, setActiveTab] = useState<'requests' | 'team'>('requests');
   const addNotification = useNotificationStore(state => state.addNotification);
 
   const isAdmin = user?.role === 'admin';
@@ -82,8 +82,6 @@ export default function AccessApprovals() {
             createdAt: parseMotokoTimestamp(raw.createdAt)
           }));
           setTeam(normalizedTeam);
-        } else {
-          toast.error("Unauthorized: Only Admins can view the team page.");
         }
       }
     } catch (err) {
@@ -145,42 +143,32 @@ export default function AccessApprovals() {
     }
   };
 
-  if (!isAdmin) {
-    return (
-      <DashboardLayout>
-        <div className="flex flex-col items-center justify-center h-[50vh]">
-          <Shield className="w-16 h-16 text-destructive/50 mb-4" />
-          <h2 className="text-2xl font-bold text-slate-900">Access Denied</h2>
-          <p className="text-muted-foreground mt-2">Only Administrators can manage the team.</p>
-        </div>
-      </DashboardLayout>
-    );
-  }
-
   return (
     <DashboardLayout>
       <div className="space-y-8 pb-10 max-w-7xl mx-auto w-full px-2 sm:px-4 lg:px-8 pt-4">
 
         <div className="flex flex-col gap-1 mb-8">
-          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Team Management</h1>
+          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Access & Team Management</h1>
           <p className="text-muted-foreground font-medium text-sm">
-            Manage roles, freeze accounts, and approve evidence access.
+            Review payload access requests and manage your forensic team.
           </p>
         </div>
 
         <div className="flex border-b border-border/50 mb-6">
-          <button
-            className={cn("px-6 py-3 font-semibold text-sm border-b-2 transition-colors", activeTab === 'team' ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-slate-900")}
-            onClick={() => setActiveTab('team')}
-          >
-            Team Directory
-          </button>
           <button
             className={cn("px-6 py-3 font-semibold text-sm border-b-2 transition-colors", activeTab === 'requests' ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-slate-900")}
             onClick={() => setActiveTab('requests')}
           >
             Pending Requests
           </button>
+          {isAdmin && (
+            <button
+              className={cn("px-6 py-3 font-semibold text-sm border-b-2 transition-colors", activeTab === 'team' ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-slate-900")}
+              onClick={() => setActiveTab('team')}
+            >
+              Team Directory
+            </button>
+          )}
         </div>
 
         {/* TEAM DIRECTORY TAB */}

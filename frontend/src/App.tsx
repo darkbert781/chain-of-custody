@@ -77,7 +77,7 @@ const App = () => (
             }
           />
             <Route path="/audit" element={<ProtectedRoute allowedRoles={['admin', 'auditor']}><AuditTrail /></ProtectedRoute>} />
-            <Route path="/approvals" element={<ProtectedRoute allowedRoles={['admin']}><AccessApprovals /></ProtectedRoute>} />
+            <Route path="/approvals" element={<ProtectedRoute><AccessApprovals /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute allowedRoles={['admin']}><SettingsPage /></ProtectedRoute>} />
             <Route path="/awaiting-approval" element={<ProtectedRoute><AwaitingApproval /></ProtectedRoute>} />
             <Route path="/download" element={<ProtectedRoute><DownloadEvidence /></ProtectedRoute>} />

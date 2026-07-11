@@ -76,7 +76,7 @@ const navSections: NavSection[] = [
   {
     title: 'Administration',
     items: [
-      { icon: Users, label: 'Team', route: '/approvals', roles: ['admin'] },
+      { icon: Users, label: 'Access & Team', route: '/approvals' },
       { icon: Settings, label: 'Settings', route: '/settings', roles: ['admin'] },
     ],
   },

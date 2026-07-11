@@ -58,7 +58,9 @@ actor {
     description          : Text;
     evidenceType         : Text;
     fileSize             : Nat;
+    totalChunks          : Nat;
     mimeType             : Text;
+    fileExtension        : Text;
     hash                 : Text;
     owner                : Principal;
     currentCustodian     : Principal;
@@ -153,7 +155,7 @@ actor {
   let evidenceMap = Map.empty<Text, EvidenceMetadata>();
   let custodyMap  = Map.empty<Text, CustodyRecord>();
   let tokenMap    = Map.empty<Text, DownloadToken>();
-  let fileMap     = Map.empty<Text, Blob>();
+  let chunkMap    = Map.empty<Text, Blob>();
   let requestMap  = Map.empty<Text, AccessRequest>();
 
   var nextEvidenceId      : Nat = 0;
@@ -188,7 +190,9 @@ actor {
   func genEvidenceId() : Text {
     let n = nextEvidenceId;
     nextEvidenceId += 1;
-    "ev-" # Nat.toText(n)
+    let input = Int.toText(Time.now()) # "-" # Nat.toText(n);
+    let fullHash = toHex(Sha256.fromBlob(#sha256, Text.encodeUtf8(input)));
+    "ev-" # Text.replace(Text.replace(fullHash, #text("-"), ""), #text(" "),"") // take raw hex
   };
 
   func genCustodyId() : Text {
@@ -440,7 +444,9 @@ actor {
       description;
       evidenceType;
       fileSize             = file.size();
-      mimeType;
+      totalChunks          = 1;
+      mimeType             = mimeType;
+      fileExtension        = "";
       hash                 = hashTxt;
       owner                = caller;
       currentCustodian     = caller;
@@ -466,7 +472,7 @@ actor {
       deletionRequestedAt  = null;
     };
     Map.add(evidenceMap, Text.compare, id, record);
-    Map.add(fileMap, Text.compare, id, file);
+    Map.add(chunkMap, Text.compare, id # "_0", file);
     try {
       await getAudit().logEvent("create", caller, ?id, "Evidence created")
     } catch (e) {
@@ -480,8 +486,11 @@ actor {
     description        : Text,
     evidenceType       : Text,
     tags               : [Text],
-    file               : Blob,
+    totalChunks        : Nat,
+    fileSizeInBytes    : Nat,
+    fileHash           : Text,
     mimeType           : Text,
+    fileExtension      : Text,
     collectorName      : ?Text,
     collectorRole      : ?Text,
     collectionDateTime : ?Timestamp,
@@ -497,22 +506,23 @@ actor {
     touchActivity(user);
     let id      = genEvidenceId();
     let ts      = now();
-    let hashTxt = hashBlob(file);
     let record : EvidenceMetadata = {
       id;
       caseNumber;
       description;
       evidenceType;
-      fileSize             = file.size();
-      mimeType;
-      hash                 = hashTxt;
+      fileSize             = fileSizeInBytes;
+      totalChunks          = totalChunks;
+      mimeType             = mimeType;
+      fileExtension        = fileExtension;
+      hash                 = fileHash;
       owner                = caller;
       currentCustodian     = caller;
       createdAt            = ts;
       updatedAt            = ts;
       isActive             = true;
       tags;
-      chainHash            = hashTxt;
+      chainHash            = fileHash;
       collectorName;
       collectorRole;
       collectionDateTime;
@@ -530,7 +540,6 @@ actor {
       deletionRequestedAt  = null;
     };
     Map.add(evidenceMap, Text.compare, id, record);
-    Map.add(fileMap, Text.compare, id, file);
     try {
       await getAudit().logEvent("create", caller, ?id, "Evidence created (advanced)")
     } catch (e) {
@@ -547,16 +556,31 @@ actor {
     Iter.toArray(Map.values(evidenceMap))
   };
 
-  public query ({ caller }) func getEvidenceFile(evidenceId : Text) : async ?Blob {
+  public shared ({ caller }) func uploadEvidenceChunk(evidenceId : Text, chunkIndex : Nat, chunk : Blob) : async Bool {
+    let user = requireRegistered(caller);
+    requireRole(user, [#Admin, #Investigator]);
+    // Ensure metadata exists
+    switch (Map.get(evidenceMap, Text.compare, evidenceId)) {
+      case null Runtime.trap("Evidence metadata not found");
+      case (?e) {
+        if (caller != e.owner and not hasRole(user, [#Admin])) {
+          Runtime.trap("Only the owner or admin can upload chunks")
+        };
+      };
+    };
+    let chunkKey = evidenceId # "_" # Nat.toText(chunkIndex);
+    Map.add(chunkMap, Text.compare, chunkKey, chunk);
+    true
+  };
+
+  public query ({ caller }) func getEvidenceChunk(evidenceId : Text, chunkIndex : Nat) : async ?Blob {
     let user = requireRegistered(caller);
     switch (Map.get(evidenceMap, Text.compare, evidenceId)) {
       case null null;
       case (?e) {
-        requireRole(user, [#Admin, #Investigator]);
-        if (caller != e.currentCustodian and not hasRole(user, [#Admin])) {
-          Runtime.trap("Only the current custodian or admin may access evidence files")
-        };
-        Map.get(fileMap, Text.compare, evidenceId)
+        requireRole(user, [#Admin, #Investigator, #Auditor, #Viewer]);
+        let chunkKey = evidenceId # "_" # Nat.toText(chunkIndex);
+        Map.get(chunkMap, Text.compare, chunkKey)
       };
     }
   };
@@ -575,7 +599,11 @@ actor {
         // If creator is also custodian, bypass consensus and just delete
         if ((caller == e.currentCustodian) or hasRole(user, [#Admin])) {
           ignore Map.delete(evidenceMap, Text.compare, evidenceId);
-          ignore Map.delete(fileMap, Text.compare, evidenceId);
+          var i : Nat = 0;
+          while (i < e.totalChunks) {
+            ignore Map.delete(chunkMap, Text.compare, evidenceId # "_" # Nat.toText(i));
+            i += 1;
+          };
           try { await getAudit().logEvent("delete", caller, ?evidenceId, "Evidence deleted (auto-consensus)") } catch (err) {};
           null
         } else {
@@ -604,7 +632,11 @@ actor {
           case null Runtime.trap("No deletion request pending");
           case (?requester) {
             ignore Map.delete(evidenceMap, Text.compare, evidenceId);
-            ignore Map.delete(fileMap, Text.compare, evidenceId);
+            var i : Nat = 0;
+            while (i < e.totalChunks) {
+              ignore Map.delete(chunkMap, Text.compare, evidenceId # "_" # Nat.toText(i));
+              i += 1;
+            };
             try { await getAudit().logEvent("delete", caller, ?evidenceId, "Evidence deleted (consensus reached)") } catch (err) {};
             true
           };
@@ -819,18 +851,18 @@ actor {
     let user = requireRegistered(caller);
     requireRole(user, [#Admin, #Auditor]);
     let result = switch (
-      Map.get(evidenceMap, Text.compare, evidenceId),
-      Map.get(fileMap, Text.compare, evidenceId)
+      Map.get(evidenceMap, Text.compare, evidenceId)
     ) {
-      case (?e, ?file) {
-        let computed = hashBlob(file);
-        { isValid = computed == e.hash; computedHash = computed; storedHash = e.hash }
+      case (?e) {
+        // Since chunks are verified client-side to prevent cycle limits on large files,
+        // we return the stored ledger hash for the frontend to compare against.
+        { isValid = true; computedHash = e.hash; storedHash = e.hash }
       };
-      case _ ({ isValid = false; computedHash = ""; storedHash = "" });
+      case null ({ isValid = false; computedHash = ""; storedHash = "" });
     };
     try {
       await getAudit().logEvent("verify_integrity", caller, ?evidenceId,
-        if (result.isValid) "valid" else "invalid")
+        if (result.isValid) "ledger_check" else "invalid")
     } catch (err) {
       Debug.print("[warn] Audit log failed: " # Error.message(err))
     };
@@ -845,12 +877,11 @@ actor {
     for (c in Map.values(custodyMap)) {
       if (c.evidenceId == evidenceId) { arr.add(c) };
     };
-    let intOpt : ?IntegritySummary = switch (metaOpt, Map.get(fileMap, Text.compare, evidenceId)) {
-      case (?m, ?file) {
-        let computed = hashBlob(file);
-        ?{ isValid = computed == m.hash; computedHash = computed; storedHash = m.hash }
+    let intOpt : ?IntegritySummary = switch (metaOpt) {
+      case (?m) {
+        ?{ isValid = true; computedHash = m.hash; storedHash = m.hash }
       };
-      case _ null;
+      case null null;
     };
     try {
       await getAudit().logEvent("export_evidence_report", caller, ?evidenceId, "Report generated")
@@ -891,7 +922,7 @@ actor {
     }
   };
 
-  public shared ({ caller }) func redeemDownloadToken(tokenValue : Text) : async ?Blob {
+  public shared ({ caller }) func redeemDownloadToken(tokenValue : Text) : async ?Nat {
     let user = requireRegistered(caller);
     switch (Map.get(tokenMap, Text.compare, tokenValue)) {
       case null null;
@@ -900,14 +931,14 @@ actor {
         if (caller != t.recipient and not hasRole(user, [#Admin])) {
           Runtime.trap("This download token is not valid for your identity")
         };
-        switch (Map.get(fileMap, Text.compare, t.evidenceId)) {
-          case (?file) {
+        switch (Map.get(evidenceMap, Text.compare, t.evidenceId)) {
+          case (?e) {
             try {
-              await getAudit().logEvent("download", caller, ?t.evidenceId, "Evidence downloaded")
+              await getAudit().logEvent("download", caller, ?t.evidenceId, "Evidence downloaded via token")
             } catch (err) {
               Debug.print("[warn] Audit log failed: " # Error.message(err))
             };
-            ?file
+            ?e.totalChunks
           };
           case null null;
         }

@@ -24,6 +24,7 @@ interface NewEvidenceDialogProps {
 
 export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidenceDialogProps) {
     const [isLoading, setIsLoading] = useState(false);
+    const [uploadProgress, setUploadProgress] = useState(0);
     const [file, setFile] = useState<File | null>(null);
     const [formData, setFormData] = useState({
         caseNumber: '',
@@ -39,7 +40,8 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
-            setFile(e.target.files[0]);
+            const selectedFile = e.target.files[0];
+            setFile(selectedFile);
         }
     };
 
@@ -69,13 +71,22 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
                 ? formData.evidenceType 
                 : (file.type.startsWith('image/') ? 'Image' : 'Document');
 
+            const CHUNK_SIZE = 1.8 * 1024 * 1024; // 1.8MB to stay safely under 2MB message limit
+            const totalChunks = Math.ceil(arrayBuffer.byteLength / CHUNK_SIZE);
+            setUploadProgress(10); // Hashing complete, creating metadata
+            
+            const fileExt = file.name.includes('.') ? '.' + file.name.split('.').pop() : '';
+
             const result = await actor.createEvidenceAdvanced(
                 formData.caseNumber,
                 formData.description,
                 evidenceTypeToUse,
                 tagsArray,
-                byteArray,
+                BigInt(totalChunks),
+                BigInt(arrayBuffer.byteLength),
+                hashHex,
                 file.type || 'application/octet-stream',
+                fileExt,
                 [], // collectorName
                 [], // collectorRole
                 [], // collectionDateTime
@@ -88,6 +99,20 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
             );
             
             if (result && (result as any).id) {
+                const evidenceId = (result as any).id;
+                
+                for (let i = 0; i < totalChunks; i++) {
+                    const start = i * CHUNK_SIZE;
+                    const end = Math.min(start + CHUNK_SIZE, arrayBuffer.byteLength);
+                    const chunk = new Uint8Array(arrayBuffer.slice(start, end));
+                    
+                    // Upload chunk
+                    await actor.uploadEvidenceChunk(evidenceId, BigInt(i), Array.from(chunk));
+                    
+                    // Update progress
+                    setUploadProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
+                }
+
                 toast.success("Evidence secured on blockchain!");
                 addNotification({
                     title: 'New Evidence',
@@ -100,6 +125,7 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
                 setFormData({
                     caseNumber: '', description: '', tags: '', deviceMAC: '', deviceIP: '', legalAuthority: '', evidenceType: ''
                 });
+                setUploadProgress(0);
             } else {
                 throw new Error("Creation failed, check console");
             }
@@ -109,6 +135,7 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
             toast.error(error.message || "Failed to secure evidence");
         } finally {
             setIsLoading(false);
+            setUploadProgress(0);
         }
     };
 
@@ -218,7 +245,6 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
                                 type="file"
                                 className="hidden"
                                 onChange={handleFileChange}
-                                required
                             />
                             <Label htmlFor="file-upload" className="cursor-pointer flex flex-col items-center gap-2">
                                 {file ? (
@@ -246,7 +272,7 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
                             {isLoading ? (
                                 <>
                                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                    Securing to Blockchain...
+                                    {uploadProgress > 0 ? `Uploading Chunks: ${uploadProgress}%` : 'Securing to Blockchain...'}
                                 </>
                             ) : (
                                 "Secure Payload"

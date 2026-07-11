@@ -18,7 +18,9 @@ export interface EvidenceRecord {
   description: string;
   evidenceType: string;
   fileSize: number;
+  totalChunks: number;
   mimeType: string;
+  fileExtension: string;
   hash: string;
   owner: string;
   currentCustodian: string;
@@ -141,7 +143,9 @@ const EvidenceBoard = () => {
         description: raw.description,
         evidenceType: raw.evidenceType,
         fileSize: Number(raw.fileSize),
+        totalChunks: Number(raw.totalChunks),
         mimeType: raw.mimeType,
+        fileExtension: raw.fileExtension || '',
         hash: raw.hash,
         owner: parsePrincipalToString(raw.owner),
         currentCustodian: parsePrincipalToString(raw.currentCustodian),
@@ -345,19 +349,47 @@ const EvidenceBoard = () => {
           
           toast.info("Redeeming secure token...", { id: "dl-token" });
           const result = await actor.redeemDownloadToken(token);
-          const bytesOpt = Array.isArray(result) ? result[0] : result;
-          if (!bytesOpt) {
+          const totalChunksOpt = Array.isArray(result) ? result[0] : result;
+          if (totalChunksOpt === undefined || totalChunksOpt === null) {
             toast.error("File details not found or token expired", { id: "dl-token" });
             return;
           }
-          const byteArray = new Uint8Array(bytesOpt);
+          
+          const totalChunks = Number(totalChunksOpt);
+          let allChunks = new Uint8Array();
+
+          for (let i = 0; i < totalChunks; i++) {
+              toast.info(`Downloading chunk ${i + 1}/${totalChunks}...`, { id: "dl-token" });
+              const chunkOpt = await actor.getEvidenceChunk(id, BigInt(i));
+              const chunkVal = Array.isArray(chunkOpt) ? chunkOpt[0] : chunkOpt;
+              if (!chunkVal) {
+                  throw new Error(`Chunk ${i} missing`);
+              }
+              const chunkArray = new Uint8Array(chunkVal as any);
+              const newBuffer = new Uint8Array(allChunks.length + chunkArray.length);
+              newBuffer.set(allChunks);
+              newBuffer.set(chunkArray, allChunks.length);
+              allChunks = newBuffer;
+          }
+
+          toast.info("Verifying cryptographic integrity...", { id: "dl-token" });
+          const hashBuffer = await crypto.subtle.digest('SHA-256', allChunks.buffer);
+          const hashArray = Array.from(new Uint8Array(hashBuffer));
+          const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+
           const meta = items.find(e => e.id === id);
+          if (meta && meta.hash !== hashHex) {
+              toast.error("Integrity Error: File hash mismatch! The file may have been tampered with.", { id: "dl-token" });
+              return;
+          }
+
           const mimeType = meta?.mimeType || 'application/octet-stream';
-          const blob = new Blob([byteArray], { type: mimeType });
+          const blob = new Blob([allChunks], { type: mimeType });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `evidence-${id}${getExtensionFromMime(mimeType)}`;
+          const ext = meta?.fileExtension ? meta.fileExtension : getExtensionFromMime(mimeType);
+          a.download = `evidence-${id}${ext}`;
           a.click();
           URL.revokeObjectURL(url);
           toast.success("Evidence downloaded securely", { id: "dl-token" });

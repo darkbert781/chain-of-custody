@@ -38,18 +38,33 @@ const DownloadEvidence = () => {
       try {
         const actor = await getEvidenceActor();
         const result = await actor.redeemDownloadToken(token);
-        const bytesOpt = Array.isArray(result) ? result[0] : result;
+        const totalChunksOpt = Array.isArray(result) ? result[0] : result;
 
-        if (!bytesOpt) {
+        if (totalChunksOpt === undefined || totalChunksOpt === null) {
           setStatus('error');
           setError('Download token is invalid, expired, or the file is unavailable.');
           return;
         }
 
-        const byteArray =
-          bytesOpt instanceof Uint8Array
-            ? bytesOpt
-            : new Uint8Array(bytesOpt as number[]);
+        const totalChunks = Number(totalChunksOpt);
+        let allChunks = new Uint8Array();
+
+        for (let i = 0; i < totalChunks; i++) {
+            const chunkOpt = await actor.getEvidenceChunk(evidenceId || "", BigInt(i));
+            const chunkVal = Array.isArray(chunkOpt) ? chunkOpt[0] : chunkOpt;
+            if (!chunkVal) {
+                throw new Error(`Chunk ${i} missing`);
+            }
+            const chunkArray = new Uint8Array(chunkVal as any);
+            const newBuffer = new Uint8Array(allChunks.length + chunkArray.length);
+            newBuffer.set(allChunks);
+            newBuffer.set(chunkArray, allChunks.length);
+            allChunks = newBuffer;
+        }
+
+        const hashBuffer = await crypto.subtle.digest('SHA-256', allChunks.buffer);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 
         let meta: any = null;
         if (evidenceId) {
@@ -61,12 +76,18 @@ const DownloadEvidence = () => {
           }
         }
 
+        if (meta && meta.hash !== hashHex) {
+          setStatus('error');
+          setError('Integrity Error: File hash mismatch! The file may have been tampered with.');
+          return;
+        }
+
         const base = (meta && (meta.caseNumber || meta.id)) || evidenceId || 'evidence';
         const mimeType = (meta && meta.mimeType) || 'application/octet-stream';
-        const extension = getExtensionFromMime(mimeType);
+        const extension = meta?.fileExtension ? meta.fileExtension : getExtensionFromMime(mimeType);
         const filename = `${base}${extension}`;
 
-        const blob = new Blob([byteArray as any], { type: mimeType });
+        const blob = new Blob([allChunks as any], { type: mimeType });
         const url = URL.createObjectURL(blob);
 
         const a = document.createElement('a');
