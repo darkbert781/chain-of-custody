@@ -158,7 +158,7 @@ export async function exportLegalAffidavit(evidence: any, timeline: any[]) {
   const pdfBytes = await pdfDoc.save();
 
   // Trigger browser download
-  const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+  const blob = new Blob([pdfBytes as any], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
