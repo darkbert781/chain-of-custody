@@ -853,7 +853,7 @@ actor {
   };
 
   // ── Automated Retention (Timer logic via Heartbeat) ────────────────────────
-  system func heartbeat() {
+  system func heartbeat() : async () {
     let ts = now();
     // Only run check once every 24 hours (86_400_000_000_000 nanoseconds)
     if (ts - lastRetentionCheck > 86400000000000) {
