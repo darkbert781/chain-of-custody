@@ -111,6 +111,7 @@ const EvidenceBoard = () => {
   const [isTransferOpen, setIsTransferOpen] = useState(false);
   const [isDispositionOpen, setIsDispositionOpen] = useState(false);
   const [isAccessRequestOpen, setIsAccessRequestOpen] = useState(false);
+  const [accessRequestType, setAccessRequestType] = useState<'Download' | 'Custody'>('Download');
   const [isCustodyRequestsOpen, setIsCustodyRequestsOpen] = useState(false);
   const [pendingCustodyRequests, setPendingCustodyRequests] = useState<any[]>([]);
   const [usersList, setUsersList] = useState<{id: string, name: string, department: string}[]>([]);
@@ -275,13 +276,9 @@ const EvidenceBoard = () => {
   };
 
   const handleRequestCustody = async (id: string) => {
-    try {
-      const actor = await getEvidenceActor();
-      await actor.requestCustody(id, "Investigator needs physical custody for analysis.");
-      toast.success('Custody Requested', { description: 'Awaiting custodian confirmation.' });
-    } catch (err) {
-      toast.error('Request failed', { description: err instanceof Error ? err.message : String(err) });
-    }
+    setSelectedId(id);
+    setAccessRequestType('Custody');
+    setIsAccessRequestOpen(true);
   };
 
   const handleViewCustodyRequests = async (id: string) => {
@@ -327,12 +324,12 @@ const EvidenceBoard = () => {
     }
   };
 
-  const onTransferConfirm = async (recipientId: string) => {
+  const onTransferConfirm = async (recipientId: string, reason: string) => {
     if (!selectedId) return;
     try {
       setIsActionLoading(true);
       const actor = await getEvidenceActor();
-      await actor.transferCustody(selectedId, Principal.fromText(recipientId), "Transferred via Evidence Board");
+      await actor.transferCustody(selectedId, Principal.fromText(recipientId), reason);
       toast.success('Transfer Initiated', { description: 'The recipient must accept to complete custody transfer.' });
       loadEvidence();
     } catch (err) {
@@ -433,6 +430,7 @@ const EvidenceBoard = () => {
       } else {
         // Enforce Zero Trust
         setSelectedId(id);
+        setAccessRequestType('Download');
         setIsAccessRequestOpen(true);
       }
     } else {
@@ -445,12 +443,20 @@ const EvidenceBoard = () => {
     setIsActionLoading(true);
     try {
       const actor = await getEvidenceActor();
-      const requestId = await actor.requestDownloadAccess(selectedId, justification);
-      toast.success(`Access Request Submitted: ${requestId}`);
+      
+      let requestId;
+      if (accessRequestType === 'Custody') {
+        requestId = await actor.requestCustody(selectedId, justification);
+      } else {
+        requestId = await actor.requestDownloadAccess(selectedId, justification);
+      }
+      
+      toast.success(`${accessRequestType} Request Submitted: ${requestId}`);
     } catch (err) {
-      toast.error("Failed to submit access request");
+      toast.error('Access Request Failed', { description: err instanceof Error ? err.message : String(err) });
     } finally {
       setIsActionLoading(false);
+      setIsAccessRequestOpen(false);
     }
   };
 

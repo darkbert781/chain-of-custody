@@ -1,5 +1,7 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { format } from 'date-fns';
+import { getEvidenceActor } from '@/lib/ic/actors';
+import { parseMotokoTimestamp, parsePrincipalToString } from '@/lib/motokoUtils';
 
 export async function exportLegalAffidavit(evidence: any, timeline: any[]) {
   // Create a new PDFDocument
@@ -75,6 +77,41 @@ export async function exportLegalAffidavit(evidence: any, timeline: any[]) {
   }
 
   cursorY -= 10;
+  drawLine();
+
+  // --- ACCESS & CUSTODY REQUESTS ---
+  drawText("ACCESS & CUSTODY REQUESTS", fontBold, 14);
+  cursorY -= 10;
+
+  try {
+    const actor = await getEvidenceActor();
+    // Since getCustodyRequests currently fetches custody requests, we will list them here.
+    // In a fully expanded implementation, a specific getEvidenceRequests(id) could be added to Motoko.
+    const rawRequests = await actor.getCustodyRequests(evidence.id) as any[];
+    
+    if (rawRequests.length === 0) {
+      drawText("No access/custody requests found.", fontRegular, 12, rgb(0.5, 0.5, 0.5));
+      cursorY -= 10;
+    } else {
+      rawRequests.forEach((req: any) => {
+        checkPageBreak(60);
+        const reqType = req.requestType ? Object.keys(req.requestType)[0] : 'Unknown';
+        const status = req.status ? Object.keys(req.status)[0] : 'Unknown';
+        const dateObj = parseMotokoTimestamp(req.requestedAt);
+        const dateStr = dateObj ? format(dateObj, 'PPpp') : 'Unknown Date';
+        const requester = parsePrincipalToString(req.requester);
+        
+        drawText(`[${reqType.toUpperCase()}] Status: ${status} - ${dateStr}`, fontBold, 11);
+        drawText(`Requester: ${req.requesterName} | ${requester.substring(0,20)}...`, fontMono, 9, rgb(0.3, 0.3, 0.3));
+        drawText(`Justification: ${req.justification}`, fontRegular, 11);
+        cursorY -= 10;
+      });
+    }
+  } catch (err) {
+    drawText("Error loading request history.", fontRegular, 12, rgb(0.8, 0.2, 0.2));
+    cursorY -= 10;
+  }
+
   drawLine();
 
   // --- TIMELINE OF EVENTS ---

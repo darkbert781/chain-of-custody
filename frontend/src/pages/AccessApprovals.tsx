@@ -32,6 +32,7 @@ interface AccessRequest {
   justification: string;
   status: 'Pending' | 'Approved' | 'Rejected';
   requestedAt: Date | null;
+  requestType: 'Download' | 'Custody' | 'Unknown';
 }
 
 interface TeamMember {
@@ -68,6 +69,7 @@ export default function AccessApprovals() {
           justification: raw.justification,
           status: Object.keys(raw.status || { 'Pending': null })[0] as any,
           requestedAt: parseMotokoTimestamp(raw.requestedAt),
+          requestType: (raw.requestType ? Object.keys(raw.requestType)[0] : 'Unknown') as any,
         }));
         setRequests(normalized.sort((a, b) => (b.requestedAt?.getTime() || 0) - (a.requestedAt?.getTime() || 0)));
       } else {
@@ -85,6 +87,7 @@ export default function AccessApprovals() {
         }
       }
     } catch (err) {
+      console.error("Failed to load data:", err);
       toast.error("Failed to load data");
     } finally {
       setIsLoading(false);
@@ -251,11 +254,11 @@ export default function AccessApprovals() {
                 >
                   <div className="flex-1 space-y-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center">
-                        <FileBox className="w-5 h-5 text-primary" />
+                      <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center", req.requestType === 'Download' ? "bg-blue-50 text-blue-500" : "bg-purple-50 text-purple-500")}>
+                        {req.requestType === 'Download' ? <FileBox className="w-5 h-5" /> : <Shield className="w-5 h-5" />}
                       </div>
                       <div>
-                        <h3 className="text-sm font-bold text-muted-foreground uppercase">Evidence ID</h3>
+                        <h3 className="text-sm font-bold text-muted-foreground uppercase">{req.requestType} REQUEST</h3>
                         <p className="text-lg text-slate-900 font-bold">{req.evidenceId}</p>
                       </div>
                     </div>

@@ -25,19 +25,25 @@ import { toast } from "sonner";
 export interface TransferDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    onConfirm: (recipient: string) => Promise<void>;
+    onConfirm: (recipient: string, reason: string) => Promise<void>;
     isLoading: boolean;
     users?: { id: string, name: string, department: string }[];
 }
 
 export function TransferDialog({ open, onOpenChange, onConfirm, isLoading, users = [] }: TransferDialogProps) {
     const [principalStr, setPrincipalStr] = React.useState("");
+    const [reason, setReason] = React.useState("");
 
     const handleConfirm = async () => {
         try {
-            await onConfirm(principalStr);
+            if (!reason.trim()) {
+                toast.error("A reason for the transfer is required");
+                return;
+            }
+            await onConfirm(principalStr, reason);
             onOpenChange(false);
             setPrincipalStr("");
+            setReason("");
         } catch (e) {
             toast.error("Transfer failed");
         }
@@ -71,12 +77,21 @@ export function TransferDialog({ open, onOpenChange, onConfirm, isLoading, users
                             </SelectContent>
                         </Select>
                     </div>
+                    <div className="grid gap-2 mt-2">
+                        <Label htmlFor="reason">Reason / Justification</Label>
+                        <Input
+                            id="reason"
+                            value={reason}
+                            onChange={(e) => setReason(e.target.value)}
+                            placeholder="e.g. Lab analysis, physical inspection..."
+                        />
+                    </div>
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isLoading}>
                         Cancel
                     </Button>
-                    <Button onClick={handleConfirm} disabled={!principalStr || isLoading}>
+                    <Button onClick={handleConfirm} disabled={!principalStr || !reason.trim() || isLoading}>
                         {isLoading ? "Transferring..." : "Confirm Transfer"}
                     </Button>
                 </DialogFooter>

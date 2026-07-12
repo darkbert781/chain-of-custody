@@ -66,6 +66,25 @@ type CustodyRecord = record {
   decisionNote : opt text;
 };
 
+type AccessRequestStatus = variant { Pending; Approved; Rejected };
+
+type AccessRequestType = variant { Download; Custody };
+
+type AccessRequest = record {
+  id : text;
+  evidenceId : text;
+  requestType : AccessRequestType;
+  requester : principal;
+  requesterName : text;
+  requesterDepartment : text;
+  justification : text;
+  status : AccessRequestStatus;
+  requestedAt : Timestamp;
+  resolvedAt : opt Timestamp;
+  resolvedBy : opt principal;
+  tokenValue : opt text;
+};
+
 type SystemStats = record {
   totalEvidence : nat;
   activeCases : nat;
@@ -133,4 +152,13 @@ service : {
   setDisposition : (text, DispositionStatus, text, text) -> (opt EvidenceMetadata);
   acceptTransfer : (text) -> (opt CustodyRecord);
   rejectTransfer : (text, text) -> (opt CustodyRecord);
+  requestDownloadAccess : (text, text) -> (text);
+  listPendingAccessRequests : () -> (vec AccessRequest) query;
+  getMyAccessRequests : (principal) -> (vec AccessRequest) query;
+  resolveAccessRequest : (text, bool) -> ();
+  requestCustody : (text, text) -> (text);
+  getCustodyRequests : (text) -> (vec AccessRequest) query;
+  requestDeletion : (text) -> (opt EvidenceMetadata);
+  confirmDeletion : (text) -> (bool);
+  rejectDeletion : (text) -> (opt EvidenceMetadata);
 }
