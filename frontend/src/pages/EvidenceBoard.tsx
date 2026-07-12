@@ -11,6 +11,7 @@ import JSZip from 'jszip';
 import { useAuthStore } from '@/stores/authStore';
 import { unwrapMotokoOptional, parsePrincipalToString, parseMotokoTimestamp } from '@/lib/motokoUtils';
 import { useNotificationStore } from '@/stores/notificationStore';
+import { getBrowserFingerprint } from '@/lib/fingerprint';
 
 export interface EvidenceRecord {
   id: string;
@@ -443,12 +444,13 @@ const EvidenceBoard = () => {
     setIsActionLoading(true);
     try {
       const actor = await getEvidenceActor();
+      const context = getBrowserFingerprint();
       
       let requestId;
       if (accessRequestType === 'Custody') {
-        requestId = await actor.requestCustody(selectedId, justification);
+        requestId = await actor.requestCustody(selectedId, justification, context);
       } else {
-        requestId = await actor.requestDownloadAccess(selectedId, justification);
+        requestId = await actor.requestDownloadAccess(selectedId, justification, context);
       }
       
       toast.success(`${accessRequestType} Request Submitted: ${requestId}`);

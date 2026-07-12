@@ -48,6 +48,7 @@ type EvidenceMetadata = record {
   dispositionDateTime : opt Timestamp;
   dispositionAuthority : opt text;
   dispositionMethod : opt text;
+  retentionExpiry : opt Timestamp;
 };
 
 type CustodyRecord = record {
@@ -135,6 +136,8 @@ service : {
     opt text,
     opt text,
     opt text,
+    opt text,
+    opt Timestamp,
     vec text,
   ) -> (EvidenceMetadata);
   getEvidence : (text) -> (opt EvidenceMetadata) query;
@@ -152,11 +155,11 @@ service : {
   setDisposition : (text, DispositionStatus, text, text) -> (opt EvidenceMetadata);
   acceptTransfer : (text) -> (opt CustodyRecord);
   rejectTransfer : (text, text) -> (opt CustodyRecord);
-  requestDownloadAccess : (text, text) -> (text);
+  requestDownloadAccess : (text, text, text) -> (text);
   listPendingAccessRequests : () -> (vec AccessRequest) query;
   getMyAccessRequests : (principal) -> (vec AccessRequest) query;
   resolveAccessRequest : (text, bool) -> ();
-  requestCustody : (text, text) -> (text);
+  requestCustody : (text, text, text) -> (text);
   getCustodyRequests : (text) -> (vec AccessRequest) query;
   requestDeletion : (text) -> (opt EvidenceMetadata);
   confirmDeletion : (text) -> (bool);

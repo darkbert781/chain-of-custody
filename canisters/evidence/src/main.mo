@@ -84,6 +84,7 @@ actor {
     dispositionMethod    : ?Text;
     deletionRequestedBy  : ?Principal;
     deletionRequestedAt  : ?Timestamp;
+    retentionExpiry      : ?Timestamp;
   };
 
   type CustodyRecord = {
@@ -162,6 +163,7 @@ actor {
   var nextCustodyId       : Nat = 0;
   var nextDownloadTokenId : Nat = 0;
   var nextRequestId       : Nat = 0;
+  var lastRetentionCheck  : Timestamp = 0;
 
   // ── Hex utilities ──────────────────────────────────────────────────────────
   // FIX #4: Literal char array avoids module-function style Iter.toArray(Text.toIter(...))
@@ -475,6 +477,7 @@ actor {
       dispositionMethod    = null;
       deletionRequestedBy  = null;
       deletionRequestedAt  = null;
+      retentionExpiry      = null;
     };
     Map.add(evidenceMap, Text.compare, id, record);
     Map.add(chunkMap, Text.compare, id # "_0", file);
@@ -505,6 +508,7 @@ actor {
     deviceMAC          : ?Text,
     deviceIP           : ?Text,
     deviceAccountId    : ?Text,
+    retentionExpiry    : ?Timestamp,
   ) : async EvidenceMetadata {
     let user = requireRegistered(caller);
     requireRole(user, [#Admin, #Investigator]);
@@ -543,6 +547,7 @@ actor {
       dispositionMethod    = null;
       deletionRequestedBy  = null;
       deletionRequestedAt  = null;
+      retentionExpiry      = retentionExpiry;
     };
     Map.add(evidenceMap, Text.compare, id, record);
     try {
@@ -847,6 +852,26 @@ actor {
     }
   };
 
+  // ── Automated Retention (Timer logic via Heartbeat) ────────────────────────
+  system func heartbeat() {
+    let ts = now();
+    // Only run check once every 24 hours (86_400_000_000_000 nanoseconds)
+    if (ts - lastRetentionCheck > 86400000000000) {
+      lastRetentionCheck := ts;
+      for (e in Map.values(evidenceMap)) {
+        switch (e.retentionExpiry) {
+          case (?expiry) {
+            if (ts > expiry and e.dispositionStatus != #Archived and e.dispositionStatus != #Destroyed) {
+              let updated = { e with dispositionStatus = #Archived; dispositionDateTime = ?ts; updatedAt = ts };
+              Map.add(evidenceMap, Text.compare, e.id, updated);
+            };
+          };
+          case null {};
+        };
+      };
+    };
+  };
+
   // ── Integrity verification ─────────────────────────────────────────────────
   public shared ({ caller }) func verifyIntegrity(evidenceId : Text) : async {
     isValid      : Bool;
@@ -954,7 +979,8 @@ actor {
   // ── Zero-Trust Access Requests ─────────────────────────────────────────────
   public shared ({ caller }) func requestDownloadAccess(
     evidenceId : Text,
-    justification : Text
+    justification : Text,
+    contextInfo : Text
   ) : async Text {
     let user = requireRegistered(caller);
     switch (Map.get(evidenceMap, Text.compare, evidenceId)) {
@@ -979,7 +1005,7 @@ actor {
         };
         Map.add(requestMap, Text.compare, idVal, req);
         try {
-          await getAudit().logEvent("download_requested", caller, ?evidenceId, "Requested download access: " # justification);
+          await getAudit().logEvent("download_requested", caller, ?evidenceId, "Requested download access: " # justification # ". Context: " # contextInfo);
         } catch (err) {};
         idVal
       };
@@ -988,7 +1014,8 @@ actor {
 
   public shared ({ caller }) func requestCustody(
     evidenceId : Text,
-    justification : Text
+    justification : Text,
+    contextInfo : Text
   ) : async Text {
     let user = requireRegistered(caller);
     switch (Map.get(evidenceMap, Text.compare, evidenceId)) {
@@ -1016,7 +1043,7 @@ actor {
         };
         Map.add(requestMap, Text.compare, idVal, req);
         try {
-          await getAudit().logEvent("custody_requested", caller, ?evidenceId, "Requested custody transfer: " # justification);
+          await getAudit().logEvent("custody_requested", caller, ?evidenceId, "Requested physical custody: " # justification # ". Context: " # contextInfo);
         } catch (err) {};
         idVal
       };

@@ -18,6 +18,7 @@ import Help from "./pages/Help";
 import NotFound from "./pages/NotFound";
 import Notifications from "./pages/Notifications";
 import AccessApprovals from "./pages/AccessApprovals";
+import EvidenceCustodyView from "./pages/evidence/EvidenceCustodyView";
 
 const queryClient = new QueryClient();
 
@@ -83,6 +84,7 @@ const App = () => (
             <Route path="/download" element={<ProtectedRoute><DownloadEvidence /></ProtectedRoute>} />
             <Route path="/help" element={<ProtectedRoute><Help /></ProtectedRoute>} />
             <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
+            <Route path="/evidence/:id/custody" element={<ProtectedRoute><EvidenceCustodyView /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
       </BrowserRouter>

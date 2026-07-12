@@ -28,7 +28,7 @@ import {
     Terminal
 } from "lucide-react";
 import { exportLegalAffidavit } from '@/lib/pdfGenerator';
-import { EvidenceRecord } from "../Dashboard";
+import { EvidenceRecord } from "../EvidenceBoard";
 import { format } from "date-fns";
 import { useNotificationStore } from '@/stores/notificationStore';
 import { toast } from 'sonner';
@@ -37,6 +37,7 @@ import { parsePrincipalToString } from '@/lib/motokoUtils';
 
 import { useAuthStore } from "@/stores/authStore";
 import { AnimatePresence, motion } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 
 interface EvidenceDetailViewProps {
     evidence: EvidenceRecord | null;
@@ -68,8 +69,9 @@ export function EvidenceDetailView({
     const [usersMap, setUsersMap] = useState<Record<string, string>>({});
     
     // Terminal Animation State
-    const [isVerifying, setIsVerifying] = useState(false);
+    const [isTerminalOpen, setIsTerminalOpen] = useState(false);
     const [terminalLines, setTerminalLines] = useState<string[]>([]);
+    const navigate = useNavigate();
 
     useEffect(() => {
         if (open) {
@@ -89,7 +91,7 @@ export function EvidenceDetailView({
             fetchUsers();
         } else {
             // reset animation state when closed
-            setIsVerifying(false);
+            setIsTerminalOpen(false);
             setTerminalLines([]);
         }
     }, [open]);
@@ -104,7 +106,7 @@ export function EvidenceDetailView({
     const isCustodian = user?.principal === evidence.currentCustodian;
 
     const handleVerifyClick = async () => {
-        setIsVerifying(true);
+        setIsTerminalOpen(true);
         setTerminalLines(["[+] Initializing Integrity Verification protocol..."]);
         
         const steps = [
@@ -126,7 +128,7 @@ export function EvidenceDetailView({
                 setTerminalLines(prev => [...prev, steps[i]]);
                 if (i === steps.length - 1) {
                     setTimeout(() => {
-                        setIsVerifying(false);
+                        setIsTerminalOpen(false);
                         onVerify(evidence.id);
                     }, 1500);
                 }
@@ -139,7 +141,7 @@ export function EvidenceDetailView({
             <DialogContent className="max-w-6xl w-[90vw] h-[90vh] flex flex-col p-0 overflow-hidden bg-background">
                 {/* Terminal Overlay */}
                 <AnimatePresence>
-                    {isVerifying && (
+                    {isTerminalOpen && (
                         <motion.div 
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
@@ -188,6 +190,10 @@ export function EvidenceDetailView({
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
+                        <Button variant="outline" size="sm" onClick={() => navigate(`/evidence/${evidence.id}/custody`)} className="border-primary/20 hover:bg-primary/5">
+                            <Clock className="w-4 h-4 mr-2 text-primary" />
+                            View Chain of Custody
+                        </Button>
                         <Button variant="outline" size="sm" onClick={() => exportLegalAffidavit(evidence, timelineEvents)} className="border-primary/20 hover:bg-primary/5">
                             <FileText className="w-4 h-4 mr-2 text-primary" />
                             Export Legal Affidavit
@@ -284,86 +290,6 @@ export function EvidenceDetailView({
                         </div>
                     </ScrollArea>
 
-                    {/* Right Column: Chain of Custody Timeline */}
-                    <ScrollArea className="w-[450px] bg-card p-6">
-                        <div className="flex items-center justify-between mb-6">
-                            <h3 className="text-lg font-semibold flex items-center gap-2">
-                                <Clock className="w-5 h-5 text-primary" />
-                                Chain of Custody
-                            </h3>
-                            {isCustodian && (
-                                <Button size="sm" variant="outline" onClick={() => onTransfer(evidence.id)}>
-                                    <ArrowRightLeft className="w-4 h-4 mr-2" />
-                                    Transfer
-                                </Button>
-                            )}
-                        </div>
-
-                        <div className="relative pl-6 space-y-8 before:absolute before:inset-0 before:ml-[11px] before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-border before:to-transparent">
-                            
-                            {timelineEvents.length === 0 ? (
-                                <div className="text-sm text-muted-foreground italic pl-4">No tracking history found.</div>
-                            ) : (
-                                timelineEvents.map((event, index) => {
-                                    const isTransfer = event.actionType.toLowerCase() === 'transfer';
-                                    const isAccess = event.actionType.toLowerCase() === 'access_request' || event.actionType.toLowerCase() === 'access_approve';
-                                    const isCreation = event.actionType.toLowerCase() === 'create';
-                                    
-                                    let Icon = CheckCircle2;
-                                    let color = "text-muted-foreground bg-background border-border";
-                                    
-                                    if (isCreation) {
-                                        Icon = FileBox;
-                                        color = "text-primary bg-primary/10 border-primary/20";
-                                    } else if (isTransfer) {
-                                        Icon = ArrowRightLeft;
-                                        color = "text-blue-500 bg-blue-500/10 border-blue-500/20";
-                                    } else if (isAccess) {
-                                        Icon = ShieldCheck;
-                                        color = "text-amber-500 bg-amber-500/10 border-amber-500/20";
-                                    }
-
-                                    return (
-                                        <div key={event.id} className="relative flex items-start gap-4">
-                                            <div className={`absolute -left-10 w-8 h-8 rounded-full border-2 flex items-center justify-center bg-card ${color} z-10`}>
-                                                <Icon className="w-4 h-4" />
-                                            </div>
-                                            <div className="flex-1 bg-muted/30 p-4 rounded-xl border">
-                                                <div className="flex justify-between items-start mb-1">
-                                                    <span className="font-semibold text-sm capitalize">
-                                                        {event.actionType.replace('_', ' ')}
-                                                    </span>
-                                                    <span className="text-xs text-muted-foreground flex items-center gap-1">
-                                                        <Clock className="w-3 h-3" />
-                                                        {event.timestamp}
-                                                    </span>
-                                                </div>
-                                                <p className="text-sm text-foreground/80 mb-2">
-                                                    {event.details}
-                                                </p>
-                                                <div className="flex items-center gap-2 mt-3 pt-3 border-t border-border/50">
-                                                    <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center text-xs font-medium text-primary">
-                                                        {event.userName?.charAt(0).toUpperCase() || 'U'}
-                                                    </div>
-                                                    <span className="text-xs text-muted-foreground">
-                                                        Actor: <span className="font-medium text-foreground">{event.userName || event.userId}</span>
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    );
-                                })
-                            )}
-                        </div>
-
-                        {/* Integrity Check Footer */}
-                        <div className="mt-8 pt-6 border-t border-border text-center">
-                            <Button variant="outline" className="w-full font-mono text-xs text-muted-foreground hover:text-foreground" onClick={handleVerifyClick}>
-                                <ShieldCheck className="w-4 h-4 mr-2" />
-                                VERIFY INTEGRITY
-                            </Button>
-                        </div>
-                    </ScrollArea>
                 </div>
             </DialogContent>
         </Dialog>
