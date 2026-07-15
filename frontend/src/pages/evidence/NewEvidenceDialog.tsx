@@ -97,7 +97,8 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
                 [], // deviceIMEI
                 formData.deviceMAC ? [formData.deviceMAC] : [],
                 formData.deviceIP ? [formData.deviceIP] : [],
-                [] // deviceAccountId
+                [], // deviceAccountId
+                [] // retentionExpiry
             );
             
             if (result && (result as any).id) {

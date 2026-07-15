@@ -1075,7 +1075,7 @@ actor {
     List.toArray(results)
   };
 
-  public shared ({ caller }) func listPendingAccessRequests() : async [AccessRequest] {
+  public query ({ caller }) func listPendingAccessRequests() : async [AccessRequest] {
     let user = requireRegistered(caller);
     let isAdmin = hasRole(user, [#Admin]);
 
