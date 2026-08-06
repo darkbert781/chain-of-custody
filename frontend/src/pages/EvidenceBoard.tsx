@@ -5,7 +5,6 @@ import { getEvidenceActor, getAuditActor } from '@/lib/ic/actors';
 import { Principal } from '@dfinity/principal';
 import { toast } from 'sonner';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { generateEvidenceSummary, generateTechnicalReport } from '@/lib/gemini';
 import { QRCodeCanvas } from 'qrcode.react';
 import JSZip from 'jszip';
 import { useAuthStore } from '@/stores/authStore';
@@ -127,7 +126,6 @@ const EvidenceBoard = () => {
 
   const [filterType, setFilterType] = useState('All');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [aiSummaries, setAiSummaries] = useState<Record<string, string>>({});
   const [viewingQrId, setViewingQrId] = useState<string | null>(null);
 
   // Side Panel State
@@ -462,22 +460,6 @@ const EvidenceBoard = () => {
     }
   };
 
-  const handleAISummary = async (id: string) => {
-    toast.promise(
-      (async () => {
-        const item = items.find(e => e.id === id);
-        const report = await generateTechnicalReport(item);
-        setAiSummaries(prev => ({ ...prev, [id]: report }));
-        return "Forensic Report Generated";
-      })(),
-      {
-        loading: 'Writing full technical forensic report...',
-        success: (msg) => msg,
-        error: 'Technical analysis failed',
-      }
-    );
-  };
-
   const filtered = useMemo(() => {
     return items.filter((e) => {
       const matchType = filterType === 'All' || e.evidenceType === filterType;
@@ -644,13 +626,11 @@ const EvidenceBoard = () => {
                 <EvidenceCard
                   key={item.id}
                   evidence={item}
-                  aiSummary={aiSummaries[item.id]}
                   onVerify={handleVerify}
                   onTransfer={(id) => { setSelectedId(id); setIsTransferOpen(true); }}
                   onSetDisposition={(id) => { setSelectedId(id); setIsDispositionOpen(true); }}
                   onDownload={handleDownload}
                   onShowQR={(id) => { setViewingQrId(id); setIsSidePanelOpen(true); }}
-                  onAISummary={handleAISummary}
                   onRequestDeletion={handleRequestDeletion}
                   onConfirmDeletion={handleConfirmDeletion}
                   onRejectDeletion={handleRejectDeletion}
@@ -705,8 +685,6 @@ const EvidenceBoard = () => {
         }}
         onDownload={(id) => handleDownload(id, 'RAW')}
         onVerify={handleVerify}
-        onAISummary={handleAISummary}
-        aiSummary={selectedId ? aiSummaries[selectedId] : undefined}
       />
         <TransferDialog
           open={isTransferOpen}

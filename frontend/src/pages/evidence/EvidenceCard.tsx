@@ -19,15 +19,10 @@ import {
     Archive,
     ArrowRightLeft,
     Package,
-    Sparkles,
-    MessageSquare,
-    Send,
-    User,
     Database,
     Shield,
     ChevronDown,
     ChevronUp,
-    Bot,
 } from "lucide-react";
 import {
     DropdownMenu,
@@ -40,7 +35,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { chatWithEvidence } from "@/lib/gemini";
 import { toast } from "sonner";
 
 import { useAuthStore } from "@/stores/authStore";
@@ -53,14 +47,12 @@ interface EvidenceCardProps {
     onSetDisposition: (id: string) => void;
     onDownload: (id: string, format: "JSON" | "PDF" | "ZIP" | "RAW") => void;
     onShowQR: (id: string) => void;
-    onAISummary: (id: string) => void;
     onViewDetail: (id: string) => void;
     onRequestDeletion: (id: string) => void;
     onConfirmDeletion: (id: string) => void;
     onRejectDeletion: (id: string) => void;
     onRequestCustody: (id: string) => void;
     onViewCustodyRequests: (id: string) => void;
-    aiSummary?: string;
 }
 
 const formatRelativeTime = (ts: string | Date | null | undefined) => {
@@ -92,84 +84,17 @@ export function EvidenceCard({
     onSetDisposition,
     onDownload,
     onShowQR,
-    onAISummary,
     onViewDetail,
     onRequestDeletion,
     onConfirmDeletion,
     onRejectDeletion,
     onRequestCustody,
     onViewCustodyRequests,
-    aiSummary,
 }: EvidenceCardProps) {
     const { user } = useAuthStore();
     const isCurrentUserCustodian = user?.principal === evidence.currentCustodian;
     const isCurrentUserCreator = user?.principal === evidence.owner;
     
-    const [isChatOpen, setIsChatOpen] = React.useState(false);
-    const [chatInput, setChatInput] = React.useState("");
-    const [messages, setMessages] = React.useState<{ role: 'user' | 'model', text: string }[]>([]);
-    const [isTyping, setIsTyping] = React.useState(false);
-    const scrollRef = React.useRef<HTMLDivElement>(null);
-
-    const isDispositionActive = status === "Active";
-
-    const handleSendMessage = async () => {
-        if (!chatInput.trim() || isTyping) return;
-
-        const userMsg = chatInput.trim();
-        setChatInput("");
-        setMessages(prev => [...prev, { role: 'user', text: userMsg }]);
-        setIsTyping(true);
-
-        try {
-            const history = messages.map(m => ({
-                role: m.role,
-                parts: [{ text: m.text }]
-            }));
-
-            const response = await chatWithEvidence(userMsg, history, evidence);
-            setMessages(prev => [...prev, { role: 'model', text: response }]);
-        } catch (err) {
-            console.error('[Forensic AI] Consultation Error:', err);
-            const errMsg = err instanceof Error ? err.message : String(err);
-
-            let displayError = "SYSTEM ERROR: The AI Forensic Consultant is currently offline.";
-
-            if (errMsg.includes('API key is missing')) {
-                toast.error("AI Configuration Error", {
-                    description: "Gemini API key is missing. Please add VITE_GEMINI_API_KEY to your .env.local and restart the server.",
-                    duration: 6000
-                });
-                displayError = "SYSTEM ERROR: Gemini API key is missing in environment configuration.";
-            } else if (errMsg.includes('AI Chat Failed')) {
-                // Extracts the status and message from the error thrown in gemini.ts
-                const detail = errMsg.split('AI Chat Failed: ')[1] || errMsg;
-                toast.error("AI Forensic Analysis Failed", {
-                    description: detail,
-                    duration: 5000
-                });
-                displayError = `FORENSIC API ERROR: ${detail}`;
-            } else {
-                toast.error("AI Consultant unreachable", {
-                    description: "Check your network connection or API quota.",
-                });
-                displayError = `NETWORK ERROR: ${errMsg}`;
-            }
-
-            setMessages(prev => [...prev, {
-                role: 'model',
-                text: displayError
-            }]);
-        } finally {
-            setIsTyping(false);
-        }
-    };
-
-    React.useEffect(() => {
-        if (scrollRef.current) {
-            scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-        }
-    }, [messages, isTyping]);
 
     return (
         <motion.div
