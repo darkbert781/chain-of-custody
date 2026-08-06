@@ -120,7 +120,7 @@ Four non-functional requirements shaped the overall design.
 
 ### System Architecture Diagram
 
-`[INSERT DIAGRAM HERE: System Architecture Diagram]`
+`![System Architecture Diagram](./diagrams/01_system_architecture.png)`
 *Type: High-level system architecture flowchart.*
 
 **Figure 3.1 — System Architecture.** The system is organised into four layers. The Application Layer is the React and TypeScript SPA served from an ICP asset canister, communicating with the backend through DFINITY's `@dfinity/agent` HTTP agent (Network Layer). The Execution Layer comprises three Motoko canisters — `evidence`, `audit`, and `dashboard` — deployed on the Internet Computer. The Data Layer is ICP's orthogonal persistent storage, which holds six `mo:core/Map` hash maps: `userMap`, `evidenceMap`, `custodyMap`, `chunkMap`, `tokenMap`, and `requestMap`. The Internet Identity canister, operated by DFINITY at principal `rdmx6-jaaaa-aaaaa-aaadq-cai`, provides WebAuthn-based authentication outside the project's canister boundary. Project configuration is managed through `icp.yaml`, which defines the four canisters and their build recipes.
@@ -129,7 +129,7 @@ Four non-functional requirements shaped the overall design.
 
 ### Component and Module Diagram
 
-`[INSERT DIAGRAM HERE: Component and Module Diagram]`
+`![Component and Module Diagram](./diagrams/02_component_module.png)`
 *Type: Block diagram showing backend canister functions and frontend modules.*
 
 **Figure 3.2 — Component and Module Diagram.** The `evidence` canister is the hub of the entire system. It exposes public functions across seven categories: user management, evidence management, custody transfers, the access request workflow, download tokens, disposition management, and system statistics. Every state-changing call fires a cross-canister `logEvent()` to the `audit` canister. The `dashboard` canister is a thin proxy that provides a stable statistics interface. On the frontend, `actors.ts` constructs typed actor instances for all three canisters using inline Candid IDL definitions, `internetIdentity.ts` manages the WebAuthn delegation lifecycle, `motokoUtils.ts` provides shared helpers for parsing Motoko-native types, and Zustand stores (`authStore`, `notificationStore`, `themeStore`) hold client-side session, notification, and UI state.
@@ -138,7 +138,7 @@ Four non-functional requirements shaped the overall design.
 
 ### Data Flow Diagram
 
-`[INSERT DIAGRAM HERE: Data Flow Diagram]`
+`![Data Flow Diagram](./diagrams/03_data_flow.png)`
 *Type: Process flow diagram showing how data moves from the user through to canister storage.*
 
 **Figure 3.3 — Data Flow Diagram.** Evidence enters the system through two coordinated calls. First, `createEvidenceAdvanced()` is called with the metadata and the SHA-256 hash that was pre-computed by the browser. This creates the `EvidenceMetadata` record in `evidenceMap`. Then, for each 1.8 MB chunk of the file, `uploadEvidenceChunk()` stores a `Blob` fragment in `chunkMap` under the key `evidenceId_chunkIndex`. Each custody transfer chains a new SHA-256 hash onto the previous record — the chain input is the string `previousHash|evidenceId|from|to|reason`, hashed with SHA-256, and stored as `currentHash` in a new `CustodyRecord` in `custodyMap`. Transfers stay in a `#Pending` state until the recipient explicitly accepts or rejects them. Access requests flow through `requestMap` — an investigator submits a request, the admin or custodian reviews it on the Access Approvals page, and approval automatically generates a download token in `tokenMap` with a one-hour expiry. Every significant data write propagates a log record to the `audit` canister's stable buffer. Integrity verification works by retrieving all chunks from `chunkMap`, reconstructing the file blob, hashing it with SHA-256, and comparing it against the `hash` field stored in `EvidenceMetadata`.
@@ -147,14 +147,12 @@ Four non-functional requirements shaped the overall design.
 
 ### Sequence Diagram — Core Security-Relevant Flow
 
-`[INSERT DIAGRAM HERE: Sequence Diagram]`
+`![Sequence Diagram](./diagrams/04_sequence.png)`
 *Type: UML-style sequence diagram showing the chronological steps of authentication, evidence submission, custody transfer, and access requests.*
 
 **Figure 3.4 — Sequence Diagram.** The diagram traces the security-critical path through the system across six phases. Phase 1 (Authentication): the browser calls `internetIdentity.ts`'s `login()`, which negotiates a WebAuthn delegation with the Internet Identity canister; the resulting cryptographic identity is attached to the `HttpAgent`. Phase 2 (Registration and Approval): `registerUser()` is called; the first caller receives the Admin role with `isActive = true`, all subsequent callers receive Viewer with `isActive = false` and are redirected to the AwaitingApproval page until an Admin calls `approveUser()` and assigns a role. Phase 3 (Evidence Submission): the browser computes the SHA-256 hash using `crypto.subtle.digest`, then calls `createEvidenceAdvanced()` with the metadata and pre-computed hash, followed by one or more `uploadEvidenceChunk()` calls to store the file in chunks; the canister logs a `create` event to the audit canister. Phase 4 (Custody Transfer): the current custodian calls `transferCustody()`, which creates a `#Pending` CustodyRecord and logs a `transfer` event; the recipient sees the pending transfer on their Evidence Board and calls `acceptTransfer()`, which updates `currentCustodian` and logs `custody_accept`. Phase 5 (Access Requests): an investigator who does not hold custody calls `requestDownloadAccess()` or `requestCustody()`; the admin or custodian reviews it and calls `resolveAccessRequest()`; approval generates a download token automatically. Phase 6 (Integrity Verification): an Admin or Auditor triggers `verifyIntegrity()`, which reconstructs the file from chunks, re-hashes it, compares it to the stored hash, logs the `verify_integrity` event, and returns the explicit `isValid` flag.
 
 ---
-
-### Implementation Process
 
 ### Implementation Process
 
