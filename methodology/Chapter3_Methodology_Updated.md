@@ -10,17 +10,17 @@ I built the system on the Internet Computer Protocol (ICP). The backend uses thr
 
 ---
 
-## 3.2 Research Design
+## 3.3 Design of the Study
 
-A quantitative-experimental design drove this research. Once I built the functioning prototype, I tested its behaviour against defined correctness and security criteria using both code inspection and manual functional testing. This aligns directly with standard practices in systems security research. The primary output is the working system itself; the evaluation simply checks if that system behaves exactly as intended under specific conditions [INSERT REFERENCE 1 HERE].
+An experimental prototype evaluation drove this study. Once I built the functioning prototype, I tested its behaviour against defined correctness and security criteria using both code inspection and manual functional testing. This aligns directly with standard practices in systems security research. The primary output is the working system itself; the evaluation simply checks if that system behaves exactly as intended under specific conditions [INSERT REFERENCE 1 HERE].
 
 The work also has a case study dimension. The prototype serves as a concrete example of applying ICP's actor model and orthogonal persistence to forensic evidence management. Traditional, centralised systems have dominated this domain for decades, making this genuinely new ground. I chose to build and test a real system rather than running a simulation or surveying practitioners about existing tools. Why? Because the core research question asked whether a specific blockchain architecture could guarantee integrity and auditability in ways that centralised alternatives fundamentally cannot.
 
 ---
 
-## 3.3 Research Approach
+## 3.2 Research Approach
 
-The approach was both empirical and analytical. I treated each functional requirement as directly testable: the system either demonstrated the required behaviour, or it failed. I didn't use statistical inference here. Every canister function in Motoko produces a deterministic output given the same inputs and state, meaning correctness checking was just a matter of verifying the logic, not running probabilistic trials.
+This research adopted a quantitative-experimental methodology. The approach was both empirical and analytical. I treated each functional requirement as directly testable: the system either demonstrated the required behaviour, or it failed. I didn't use statistical inference here. Every canister function in Motoko produces a deterministic output given the same inputs and state, meaning correctness checking was just a matter of verifying the logic, not running probabilistic trials.
 
 Three major threads connected the work from start to finish.
 
@@ -34,9 +34,9 @@ Finally, I grounded the prototype in a real operational context. It handles digi
 
 ---
 
-## 3.4 Data Collection
+## 3.6 Data Collection Process
 
-### 3.4.1 Data Sources
+### 3.6.1 Data Sources
 
 The prototype itself was my primary source of data. I generated all the security-relevant outputs — evidence file hashes, custody chain hashes, audit logs, and role assignments — by running the system against test inputs on a local ICP replica. I later validated these same outputs against the live Internet Computer network. I didn't bring in any external datasets; the system generated what I needed to evaluate it.
 
@@ -44,13 +44,13 @@ For local development, I used the DFINITY-provided Internet Identity canister bi
 
 Secondary sources included DFINITY's documentation and the Motoko library code I vendored into the repository (`vendor/motoko-base/` and `vendor/motoko-sha2/`). These materials guided my implementation decisions, though I didn't treat them as raw research data.
 
-### 3.4.2 Sampling Strategy
+## 3.4 Sampling Strategy
 
 I conducted the testing on a local ICP replica because it provided a strictly controlled and reproducible environment. [INSERT RESPONSE 3 HERE — details of mainnet testing after deployment, including number of test users, evidence items uploaded, and custody transfers performed]
 
 To make verification cleaner, the evidence canister's ID generation functions produce sequential identifiers. Evidence records get `ev-001`, `ev-002`, and so on, while custody records get `co-0`, `co-1`, and so on, always starting from zero on a fresh deployment. This gave me a perfectly predictable starting point for tracing transactions.
 
-### 3.4.3 Tools and Instruments
+## 3.5 Tools and Instruments
 
 **Blockchain platform.** I exclusively used the Internet Computer Protocol, operated by the DFINITY Foundation. ICP's actor model and its orthogonal persistence were central to my design from day one. I stored state using `mo:core/Map` hash maps (`userMap`, `evidenceMap`, `custodyMap`, `chunkMap`, `tokenMap`, `requestMap`). This replaced my original linear array approach and drastically improved lookup performance. I managed the local environment using the ICP CLI (`icp network start`, `icp deploy`), wrapping everything in `icp.yaml`.
 
@@ -64,7 +64,7 @@ I chose not to apply a formal threat-modelling framework like STRIDE or MITRE AT
 
 ---
 
-## 3.5 Data Analysis Procedures
+## 3.7 Data Analysis Procedures
 
 My analysis was primarily qualitative and structural. I examined each implemented canister function to determine whether its logic actually enforced the security property it was designed to provide. I then recorded the result as a simple pass or fail against the corresponding requirement. This approach directly mirrors correctness analysis in programming-language research and white-box security assessments.
 
@@ -80,7 +80,27 @@ I did not apply any statistical tests. [INSERT RESPONSE 4 HERE — mainnet perfo
 
 ---
 
-## 3.6 System and Implementation Details
+## 3.8 Ensuring Credibility (Reliability and Validity)
+
+To ensure credibility, I evaluated both the reliability and validity of the prototype. 
+
+**Validity:** The system accurately enforces the cryptographic and role-based guarantees it claims to provide. By implementing SHA-256 hashing at the point of ingestion and hash-linking every subsequent custody transfer, the system fundamentally guarantees that any unauthorized alteration is immediately detectable. I verified this by directly inspecting the deterministic Motoko logic and confirming that it correctly rejects any tampered or unapproved inputs. 
+
+**Reliability:** The Internet Computer platform and the Motoko language execute smart contracts deterministically. This means that given the same inputs and state, the canisters will consistently produce the exact same outcome every time. I verified this reliability by running repeated, identical functional tests on a local replica, which consistently yielded the same cryptographic hashes and state transitions without variance.
+
+---
+
+## 3.9 Ethics and Compliance
+
+This prototype did not involve human participants. I didn't conduct surveys, run interviews, or run formal user studies, and I never collected, stored, or processed personal data from real individuals. While the system's data models do include fields for collector names, legal authorities, and device identifiers, I only ever populated these with synthetic dummy values. I kept all testing confined to a local ICP replica that was physically inaccessible from outside my development machine.
+
+The role-based model described in Section 3.10 enforces privacy and access control within the system itself. Any registered and active user can read evidence file chunks; `getEvidenceChunk()` enforces `requireRole(user, [#Admin, #Investigator, #Auditor, #Viewer])` but intentionally does not restrict access based on who the current custodian is. Because of this, while metadata operations like transfers or disposition changes are strictly custodian-gated, the raw file bytes remain accessible to all authenticated users. Download tokens layer on recipient-level protection: tokens generated through the access request workflow are scoped to a specific principal and expire in one hour. This ensures only the named recipient can use a request-approved token, and only within that tight window. Admin-minted tokens via `createDownloadToken()` operate similarly but expire after 24 hours. Underneath it all, authentication relies entirely on DFINITY Internet Identity, meaning the system uses WebAuthn and stores absolutely zero passwords.
+
+Because the work did not involve human participants, live operational data, or real-world forensic evidence, I did not require formal institutional ethics approval.
+
+---
+
+## 3.10 System and Implementation Details
 
 ### Functional Requirements
 
@@ -168,7 +188,7 @@ I built the system in two broad phases: I started with the backend canisters, th
 
 ---
 
-## 3.7 Testing and Evaluation
+## 3.11 Testing and Evaluation
 
 I evaluated the system using white-box functional testing. Because I wrote the code, I tested each canister function with full knowledge of its underlying implementation, running everything on a local ICP replica. I didn't use an automated unit test framework for the project's own canisters; the test files sitting in the `vendor/` folder apply only to the third-party libraries, not the core project code.
 
@@ -198,17 +218,7 @@ I confirmed each functional requirement manually:
 
 ---
 
-## 3.8 Ethical Considerations
-
-This prototype did not involve human participants. I didn't conduct surveys, run interviews, or run formal user studies, and I never collected, stored, or processed personal data from real individuals. While the system's data models do include fields for collector names, legal authorities, and device identifiers, I only ever populated these with synthetic dummy values. I kept all testing confined to a local ICP replica that was physically inaccessible from outside my development machine.
-
-The role-based model described in Section 3.6 enforces privacy and access control within the system itself. Any registered and active user can read evidence file chunks; `getEvidenceChunk()` enforces `requireRole(user, [#Admin, #Investigator, #Auditor, #Viewer])` but intentionally does not restrict access based on who the current custodian is. Because of this, while metadata operations like transfers or disposition changes are strictly custodian-gated, the raw file bytes remain accessible to all authenticated users. Download tokens layer on recipient-level protection: tokens generated through the access request workflow are scoped to a specific principal and expire in one hour. This ensures only the named recipient can use a request-approved token, and only within that tight window. Admin-minted tokens via `createDownloadToken()` operate similarly but expire after 24 hours. Underneath it all, authentication relies entirely on DFINITY Internet Identity, meaning the system uses WebAuthn and stores absolutely zero passwords.
-
-Because the work did not involve human participants, live operational data, or real-world forensic evidence, I did not require formal institutional ethics approval.
-
----
-
-## 3.9 Limitations
+## 3.12 Limitations
 
 **No automated test suite for project canisters.** The most significant methodological limitation is the lack of a Motoko unit test suite for the `evidence`, `audit`, and `dashboard` canisters. I verified the canister logic through code inspection and manual functional testing rather than repeatable automated tests, which limits the system's regression assurance.
 
@@ -224,7 +234,7 @@ Because the work did not involve human participants, live operational data, or r
 
 ---
 
-## 3.10 Justification of Methodology
+## 3.13 Justification of Methodology
 
 Building an experimental prototype was the right methodological choice here. The central question asked whether a blockchain-based system could provide stronger integrity and auditability guarantees for digital evidence than a centralised alternative. The best way to answer that is to actually build the system and demonstrate those properties in running code. The core properties that matter here — cryptographic hash linkage, append-only logs, role enforcement, and tamper-evident storage — are binary. They either hold or they don't, and you can confirm their presence directly by reading the implementation.
 
