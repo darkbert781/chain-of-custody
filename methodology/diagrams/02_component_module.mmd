@@ -1,47 +1,95 @@
-block-beta
-  columns 3
-  
-  %% FRONTEND SECTION
-  block:Frontend:3
-    columns 3
-    FrontendTitle["FRONTEND (React SPA)"]
-    space
-    space
-    
-    State["State Management\n(Zustand)"]
-    API["API Integration\n(actors.ts & @dfinity/agent)"]
-    Auth["Authentication\n(internetIdentity.ts)"]
-  end
-  
-  space:3
-  
-  %% BACKEND SECTION
-  block:Backend:3
-    columns 3
-    BackendTitle["BACKEND (ICP Canisters)"]
-    space
-    space
-    
-    block:EvCan
-      EvTitle["Evidence Canister\n(Central Hub)"]
-      EvLogic["Exposed Methods:\n- User Management\n- Evidence Ingestion\n- Custody Transfer\n- Integrity Verif.\n- Download Tokens"]
-    end
-    
-    block:AuCan
-      AuTitle["Audit Canister\n(Immutable Ledger)"]
-      AuLogic["Append-only logging mechanism"]
-    end
-    
-    block:DbCan
-      DbTitle["Dashboard Canister\n(Proxy)"]
-      DbLogic["Fetches aggregated statistics"]
-    end
-  end
+flowchart TD
+    %% ── FRONTEND APPLICATION LAYER ───────────────────────────────────────────
 
-  %% Links (Block diagram links must be defined outside blocks)
-  Frontend --> EvCan
-  Frontend --> AuCan
-  Frontend --> DbCan
-  
-  EvCan --> AuCan
-  DbCan --> EvCan
+    subgraph AppLayer ["Application Layer — React / TypeScript SPA"]
+        direction LR
+
+        subgraph UIServices ["Core Services  (frontend/src/lib/)"]
+            direction LR
+            II_ts["internetIdentity.ts\n· WebAuthn delegation lifecycle\n· @dfinity/auth-client"]
+            Actors["actors.ts\n· Inline Candid IDL definitions\n· Constructs typed actor instances\n  for all 3 canisters"]
+            Utils["motokoUtils.ts\n· Motoko-native type parsers\n· Variant / Optional helpers"]
+        end
+
+        subgraph StateLayer ["State Management  (Zustand Stores)"]
+            direction LR
+            AuthStore["authStore\n· Session state\n· Identity + principal\n· localStorage persistence"]
+            NotifStore["notificationStore\n· Toast alert queue\n· Dismiss / timeout logic"]
+            ThemeStore["themeStore\n· Dark / light mode\n· Persisted preference"]
+        end
+
+        subgraph PagesLayer ["Frontend Pages  (13 Route-Level Components)"]
+            direction LR
+            P1["Evidence Board\nView · Submit Evidence\nSHA-256 hash + chunked upload"]
+            P2["Chain of Custody\nTrack transfers\nLinked-hash chain view"]
+            P3["Access Approvals\nReview requests\nTeam management"]
+            P4["Audit Trail\nCompact data table\nEvent log inspection"]
+            P5["Analytics / Dashboard\nSystem-wide statistics\nStorage + activity metrics"]
+            P6["Settings\nUser roles · Retention Policy\nAdmin controls"]
+        end
+
+        II_ts -->|"Injects cryptographic\nWebAuthn delegation"| Actors
+        II_ts -.-|"delegation identity"| AuthStore
+        AuthStore -.-|"ProtectedRoute guard\n(role-aware)"| PagesLayer
+        NotifStore -.-|"toast feedback"| PagesLayer
+        ThemeStore -.-|"theme tokens"| PagesLayer
+    end
+
+    %% ── NETWORK TRANSPORT LAYER ─────────────────────────────────────────────
+
+    subgraph NetLayer ["Network Layer — DFINITY Agent"]
+        direction LR
+        Agent["@dfinity/agent\nHttpAgent  (actors.ts)\nhost: VITE_IC_HOST\nCandid IDL calls / ICP HTTP protocol"]
+    end
+
+    Actors ==>|"Candid IDL calls\nHTTP / ICP protocol"| Agent
+
+    %% ── EXECUTION LAYER — BACKEND CANISTERS ─────────────────────────────────
+
+    subgraph ExecLayer ["Execution Layer — Internet Computer Protocol (ICP)"]
+        direction LR
+
+        subgraph EvCan ["Evidence Canister  ·  Motoko  ·  persistent actor  ·  22 public methods"]
+            direction TB
+            UM["User Management\nregisterUser()  approveUser()\nsetUserRole()  toggleUserStatus()\nrequireRegistered()  requireRole()"]
+            EM["Evidence Management\ncreateEvidenceAdvanced()  uploadEvidenceChunk()\ngetEvidence()  listEvidence()\ngetEvidenceChunk()  verifyIntegrity()"]
+            CT["Custody Transfers\ntransferCustody()  acceptTransfer()\nrejectTransfer()"]
+            AR["Access Request Workflow\nrequestDownloadAccess()  requestCustody()\nlistPendingAccessRequests()  resolveAccessRequest()"]
+            DT["Download Tokens\ncreateDownloadToken()  redeemDownloadToken()\ngenDownloadTokenKey()"]
+            DM["Disposition Management\nsetDisposition()  requestDeletion()\nconfirmDeletion()  rejectDeletion()"]
+            SS["System Statistics\ngetStatistics()"]
+        end
+
+        CrossA["cross-canister call\nawait audit.logEvent()"]
+
+        subgraph AuCan ["Audit Canister  ·  Motoko  ·  persistent actor  ·  3 public methods"]
+            direction TB
+            AuLogic["logEvent()\n· Shared update — goes through ICP consensus\n· Only callable by registered Evidence Canister principal\ngetAuditLogs()  setEvidenceCanisterId()"]
+            AuDB[("Append-Only Stable Buffer\nL1 → L2 → L3 → … → Ln\nNo delete · No overwrite · No mutation")]
+            AuLogic --- AuDB
+        end
+
+        CrossB["cross-canister call\nawait evidence.getStatistics()"]
+
+        subgraph DbCan ["Dashboard Canister  ·  Motoko  ·  persistent actor  ·  1 public method"]
+            DbLogic["getSystemStats()\n· Thin statistics proxy\n· Calls evidence.getStatistics()\n· Returns SystemStats record\n  (totalEvidence · activeCases · storageUsed · users)"]
+        end
+
+        EvCan --> CrossA --> AuCan
+        DbCan --> CrossB --> EvCan
+    end
+
+    Agent ==>|"canister update / query calls"| EvCan
+    Agent ==>|"canister query calls"| AuCan
+    Agent ==>|"canister query calls"| DbCan
+
+    %% ── DATA LAYER — ICP STABLE STORAGE ─────────────────────────────────────
+
+    subgraph DataLayer ["Data Layer — ICP Stable Storage  (mo:core/Map hash maps)"]
+        direction LR
+        EvDB[("Evidence Canister Stable Vars\nuserMap: Principal → User\nevidenceMap: Text → EvidenceMetadata\ncustodyMap: Text → CustodyRecord\nchunkMap: Text → Blob  (1.8 MB chunks)\ntokenMap: Text → DownloadToken\nrequestMap: Text → AccessRequest")]
+        AuDB2[("Audit Canister Stable Vars\nlogsBuffer: Buffer AuditRecord\nnextId: Nat")]
+    end
+
+    EvCan -.-|"stable var\npersistence across upgrades"| EvDB
+    AuCan -.-|"stable var\npersistence across upgrades"| AuDB2

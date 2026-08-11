@@ -1,64 +1,182 @@
 sequenceDiagram
     autonumber
-    actor User as User/Browser
-    participant II as Internet Identity Canister
-    participant Ev as Evidence Canister
-    participant Au as Audit Canister
 
-    %% 1. Authentication Phase
-    rect rgb(230, 240, 255)
-        note right of User: Phase 1: Authentication
-        User->>II: Negotiate WebAuthn
-        II-->>User: Returns Session Delegation Identity
+    %% ── PARTICIPANTS / LIFELINES ─────────────────────────────────────────────
+    %% UML 2.0: actor notation for human roles, participant for system components
+    actor   Inv  as Investigator (Browser)
+    actor   Aud  as Auditor (Browser)
+    actor   Adm  as Admin (Browser)
+    participant II   as Internet Identity Canister
+    participant FE   as React SPA (actors.ts)
+    participant Ev   as Evidence Canister
+    participant Au   as Audit Canister
+
+    %% ═══════════════════════════════════════════════════════════════════
+    %% PHASE 1 — AUTHENTICATION
+    %% UML: synchronous call (solid arrow), return (dashed arrow)
+    %% ═══════════════════════════════════════════════════════════════════
+    rect rgb(20, 40, 80)
+        note over Inv,Au: PHASE 1 — Authentication (all roles)
+        Inv  ->>  FE  : login()
+        FE   ->>  II  : requestDelegation(scope, sessionKey)
+        II  -->>  FE  : DelegationChain (WebAuthn credential)
+        FE  -->>  Inv : Session established · principal bound to HttpAgent
     end
 
-    %% 2. Registration Phase
-    rect rgb(240, 255, 240)
-        note right of User: Phase 2: Registration
-        User->>Ev: registerUser()
-        Ev->>Ev: Determine Role (Admin if first, else Viewer)
-        Ev->>Au: logEvent("user_registered")
-        Au-->>Ev: Event Appended
-        Ev-->>User: Returns User Record
+    %% ═══════════════════════════════════════════════════════════════════
+    %% PHASE 2 — USER REGISTRATION & APPROVAL
+    %% UML alt fragment: mutually exclusive first-user vs subsequent-user path
+    %% ═══════════════════════════════════════════════════════════════════
+    rect rgb(20, 60, 40)
+        note over Inv,Au: PHASE 2 — Registration & Role Assignment
+
+        Inv  ->>  Ev  : registerUser(displayName, role?)
+        Ev   ->>  Ev  : isFirst := Map.size(userMap) == 0
+
+        alt [First user — userMap is empty]
+            Ev   ->>  Ev  : assign role = #Admin, isActive = true
+            Ev   ->>  Au  : logEvent("user_registered", caller)
+            Au  -->>  Ev  : ok
+            Ev  -->>  Inv : User{role: Admin, isActive: true}
+        else [Subsequent user — userMap not empty]
+            Ev   ->>  Ev  : assign role = #Viewer, isActive = false
+            Ev   ->>  Au  : logEvent("user_registered", caller)
+            Au  -->>  Ev  : ok
+            Ev  -->>  Inv : User{role: Viewer, isActive: false} → AwaitingApproval page
+
+            note over Adm,Ev: Admin approves the new user
+            Adm  ->>  Ev  : approveUser(targetPrincipal)
+            Ev   ->>  Ev  : requireRole(caller, [#Admin])
+            Ev   ->>  Ev  : set isActive = true
+            Ev   ->>  Au  : logEvent("user_approved", target)
+            Au  -->>  Ev  : ok
+            Ev  -->>  Adm : updated User record
+
+            Adm  ->>  Ev  : setUserRole(targetPrincipal, newRole)
+            Ev   ->>  Ev  : requireRole(caller, [#Admin])
+            Ev   ->>  Au  : logEvent("role_changed", target, newRole)
+            Au  -->>  Ev  : ok
+            Ev  -->>  Adm : updated User record
+        end
     end
 
-    %% 3. Submission Phase
-    rect rgb(255, 245, 230)
-        note right of User: Phase 3: Evidence Submission
-        User->>Ev: createEvidenceAdvanced(fileBlob, metadata)
-        Ev->>Ev: Computes SHA-256 Hash of fileBlob
-        Ev->>Ev: Stores fileBlob and EvidenceMetadata
-        Ev->>Au: logEvent("create")
-        Au-->>Ev: Event Appended
-        Ev-->>User: Returns EvidenceMetadata
+    %% ═══════════════════════════════════════════════════════════════════
+    %% PHASE 3 — EVIDENCE SUBMISSION
+    %% UML loop fragment: repeated chunk uploads
+    %% ═══════════════════════════════════════════════════════════════════
+    rect rgb(60, 40, 20)
+        note over Inv,Au: PHASE 3 — Evidence Ingestion with Cryptographic Binding
+
+        Inv  ->>  FE  : selectFile(fileBlob)
+        FE   ->>  FE  : SHA256 := crypto.subtle.digest("SHA-256", fileBlob)
+        note right of FE: Hash computed client-side\nbefore any network call
+
+        FE   ->>  Ev  : createEvidenceAdvanced(metadata, fileHash=SHA256)
+        Ev   ->>  Ev  : requireRole(caller, [#Admin, #Investigator])
+        Ev   ->>  Ev  : evidenceId := "ev-" + nextEvidenceId++
+        Ev   ->>  Ev  : store EvidenceMetadata{hash: fileHash, currentCustodian: caller}
+        Ev   ->>  Au  : logEvent("create", evidenceId, caller)
+        Au  -->>  Ev  : ok
+        Ev  -->>  FE  : EvidenceMetadata
+
+        loop [for each 1.8 MB chunk i = 0..totalChunks-1]
+            FE   ->>  Ev  : uploadEvidenceChunk(evidenceId, chunkIndex=i, chunkData)
+            Ev   ->>  Ev  : chunkMap.put(evidenceId_i, chunkData)
+            Ev  -->>  FE  : ok
+        end
+
+        FE  -->>  Inv : "Upload complete" (all chunks stored)
     end
 
-    %% 4. Custody Transfer Phase
-    rect rgb(250, 235, 255)
-        note right of User: Phase 4: Custody Transfer
-        User->>Ev: transferCustody(evidenceId, recipientId, reason)
-        Ev->>Ev: Computes new Chained Hash
-        Ev->>Ev: Appends Pending CustodyRecord
-        Ev->>Au: logEvent("transfer")
-        Au-->>Ev: Event Appended
-        Ev-->>User: Returns Pending Transfer Status
+    %% ═══════════════════════════════════════════════════════════════════
+    %% PHASE 4 — CUSTODY TRANSFER (two-party protocol)
+    %% UML alt fragment: recipient accepts or rejects
+    %% ═══════════════════════════════════════════════════════════════════
+    rect rgb(50, 20, 60)
+        note over Inv,Au: PHASE 4 — Custody Transfer (Two-Party Hash-Linked Protocol)
 
-        note over User, Ev: (Later, the Recipient logs in)
-        User->>Ev: acceptTransfer(custodyId)
-        Ev->>Ev: Updates currentCustodian
-        Ev->>Au: logEvent("custody_accept")
-        Au-->>Ev: Event Appended
-        Ev-->>User: Returns Finalized CustodyRecord
+        Inv  ->>  Ev  : transferCustody(evidenceId, recipientId, reason)
+        Ev   ->>  Ev  : requireRole(caller, [#Admin, #Investigator])
+        Ev   ->>  Ev  : requireRegistered(recipientId)
+        Ev   ->>  Ev  : chainInput := prevHash|evidenceId|from|to|reason
+        Ev   ->>  Ev  : currentHash := SHA256(chainInput)
+        Ev   ->>  Ev  : custodyMap.put(custodyId, CustodyRecord{status: #Pending})
+        Ev   ->>  Au  : logEvent("transfer", custodyId, caller, recipientId)
+        Au  -->>  Ev  : ok
+        Ev  -->>  Inv : CustodyRecord{status: #Pending}
+
+        note over Inv,Ev: Recipient logs in and reviews pending transfers
+
+        alt [Recipient accepts the transfer]
+            Inv  ->>  Ev  : acceptTransfer(custodyId)
+            Ev   ->>  Ev  : verify: record.to == caller (prevent race condition)
+            Ev   ->>  Ev  : update currentCustodian = caller
+            Ev   ->>  Ev  : set CustodyRecord{status: #Accepted}
+            Ev   ->>  Au  : logEvent("custody_accept", custodyId, caller)
+            Au  -->>  Ev  : ok
+            Ev  -->>  Inv : CustodyRecord{status: #Accepted}
+        else [Recipient rejects the transfer]
+            Inv  ->>  Ev  : rejectTransfer(custodyId, rejectionNote)
+            Ev   ->>  Ev  : set CustodyRecord{status: #Rejected, note: rejectionNote}
+            Ev   ->>  Au  : logEvent("custody_reject", custodyId, caller)
+            Au  -->>  Ev  : ok
+            Ev  -->>  Inv : CustodyRecord{status: #Rejected}
+        end
     end
 
-    %% 5. Integrity Verification Phase
-    rect rgb(255, 235, 235)
-        note right of User: Phase 5: Integrity Verification
-        User->>Ev: verifyIntegrity(evidenceId)
-        Ev->>Ev: Retrieves stored fileBlob
-        Ev->>Ev: Re-hashes fileBlob using SHA-256
-        Ev->>Ev: Compares against stored EvidenceMetadata.hash
-        Ev->>Au: logEvent("verify_integrity")
-        Au-->>Ev: Event Appended
-        Ev-->>User: Returns IntegrityResult { isValid, computed, stored }
+    %% ═══════════════════════════════════════════════════════════════════
+    %% PHASE 5 — ACCESS REQUEST & DOWNLOAD TOKEN WORKFLOW
+    %% UML opt fragment: optional approval step
+    %% ═══════════════════════════════════════════════════════════════════
+    rect rgb(20, 50, 60)
+        note over Inv,Au: PHASE 5 — Formal Access Request & Time-Bounded Download
+
+        Inv  ->>  Ev  : requestDownloadAccess(evidenceId, justification)
+        Ev   ->>  Ev  : requireRole(caller, [#Admin, #Investigator])
+        Ev   ->>  Ev  : requestMap.put(requestId, AccessRequest{status: #Pending})
+        Ev   ->>  Au  : logEvent("download_requested", requestId, caller)
+        Au  -->>  Ev  : ok
+        Ev  -->>  Inv : AccessRequest{status: #Pending}
+
+        opt [Admin or Custodian reviews and approves the request]
+            Adm  ->>  Ev  : resolveAccessRequest(requestId, decision=#Approved)
+            Ev   ->>  Ev  : requireRole(caller, [#Admin, #Investigator (custodian)])
+            Ev   ->>  Ev  : tokenKey := SHA256(evidenceId|recipient|nonce)
+            Ev   ->>  Ev  : tokenMap.put(tokenKey, DownloadToken{expiresAt: now+1h})
+            Ev   ->>  Au  : logEvent("download_approved", requestId, recipient)
+            Au  -->>  Ev  : ok
+            Ev  -->>  Adm : DownloadToken issued (1-hour expiry)
+        end
+
+        Inv  ->>  Ev  : redeemDownloadToken(tokenKey)
+        Ev   ->>  Ev  : guard: Time.now() > token.expiresAt → trap "Token expired"
+        Ev  -->>  Inv : totalChunks count
+
+        loop [for each chunk i = 0..totalChunks-1]
+            Inv  ->>  Ev  : getEvidenceChunk(evidenceId, chunkIndex=i)
+            Ev  -->>  Inv : Blob chunk
+        end
+
+        Inv  ->>  FE  : reassemble chunks → verify SHA256 == storedHash
+        FE  -->>  Inv : file download complete · integrity confirmed
+    end
+
+    %% ═══════════════════════════════════════════════════════════════════
+    %% PHASE 6 — INTEGRITY VERIFICATION (Auditor scenario)
+    %% ═══════════════════════════════════════════════════════════════════
+    rect rgb(60, 20, 20)
+        note over Aud,Au: PHASE 6 — Tamper Detection & Integrity Verification
+
+        Aud  ->>  Ev  : verifyIntegrity(evidenceId)
+        Ev   ->>  Ev  : requireRole(caller, [#Admin, #Auditor])
+        Ev   ->>  Ev  : retrieve EvidenceMetadata.hash (storedHash)
+        note right of Ev: Re-hashing on-chain would exceed ICP\ncycle budget for large files.\nHybrid approach: return stored hash,\nverify client-side.
+        Ev   ->>  Au  : logEvent("verify_integrity", evidenceId, caller)
+        Au  -->>  Ev  : ok
+        Ev  -->>  Aud : IntegritySummary{storedHash, computedHash, isValid=true}
+
+        Aud  ->>  FE  : download all chunks and recompute SHA-256
+        FE   ->>  FE  : recomputedHash := crypto.subtle.digest("SHA-256", reassembledBlob)
+        FE   ->>  FE  : isValid := (recomputedHash == storedHash)
+        FE  -->>  Aud : display IntegrityResult (✓ Verified / ✗ Tampered)
     end
