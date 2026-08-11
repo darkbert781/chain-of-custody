@@ -1,0 +1,53 @@
+@startuml
+skinparam style strictuml
+skinparam BackgroundColor white
+skinparam sequence {
+    ArrowColor #1D4E89
+    ActorBorderColor #82B366
+    LifeLineBorderColor #B3B3B3
+    LifeLineBackgroundColor white
+    ParticipantBorderColor #666666
+    ParticipantFontSize 14
+    ActorFontSize 14
+}
+hide footbox
+
+actor "User\n(Investigator, Admin, Auditor)" as Inv #D5E8D4
+participant "Frontend Client" as App #DAE8FC
+participant "Evidence Canister" as Ev #E1D5E7
+participant "Audit Canister" as Au #F8CECC
+
+== 1. Authentication ==
+Inv -> App: Login via Internet Identity
+App -> Ev: registerUser()
+Ev -> Au: logEvent("user_registered")
+Au --> Ev: success
+Ev --> App: User Record
+
+== 2. Evidence Ingestion ==
+Inv -> App: uploadFile(evidence)
+App -> App: computeHash(evidence)
+App -> Ev: createEvidence(hash, metadata)
+Ev -> Au: logEvent("create")
+Ev --> App: Evidence ID
+App -> Ev: uploadFileChunks(data)
+Ev --> App: success
+App --> Inv: Upload Complete
+
+== 3. Custody Transfer ==
+Inv -> Ev: transferCustody(recipient)
+Ev -> Au: logEvent("transfer")
+Ev --> Inv: Pending Transfer
+
+Inv -> Ev: acceptTransfer(custodyId)
+Ev -> Au: logEvent("custody_accept")
+Ev --> Inv: Transfer Finalized
+
+== 4. Integrity Verification ==
+Inv -> Ev: verifyIntegrity(evidenceId)
+Ev -> Au: logEvent("verify_integrity")
+Ev --> Inv: storedHash
+App -> App: recomputeHash(file)
+App -> App: compare(storedHash, newHash)
+App --> Inv: Integrity Validated
+@enduml
