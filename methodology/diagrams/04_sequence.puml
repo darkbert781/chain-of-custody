@@ -9,45 +9,67 @@ skinparam sequence {
     ParticipantBorderColor #666666
     ParticipantFontSize 14
     ActorFontSize 14
+    GroupBorderColor #808080
+    GroupHeaderFontColor #1D4E89
 }
 hide footbox
+autonumber
 
 actor "User\n(Investigator, Admin, Auditor)" as Inv #D5E8D4
-participant "Frontend Client" as App #DAE8FC
+participant "Internet Identity\n(WebAuthn)" as II #F5F5F5
+participant "Frontend Client\n(React SPA)" as App #DAE8FC
 participant "Evidence Canister" as Ev #E1D5E7
 participant "Audit Canister" as Au #F8CECC
 
-== 1. Authentication ==
-Inv -> App: Login via Internet Identity
-App -> Ev: registerUser()
-Ev -> Au: logEvent("user_registered")
-Au --> Ev: success
-Ev --> App: User Record
+== Phase 1: Authentication ==
+Inv -> App: login()
+App -> II: negotiate WebAuthn delegation
+II --> App: Identity created
+App --> Inv: HttpAgent authenticated
 
-== 2. Evidence Ingestion ==
-Inv -> App: uploadFile(evidence)
-App -> App: computeHash(evidence)
-App -> Ev: createEvidence(hash, metadata)
+== Phase 2: Registration & Approval ==
+Inv -> Ev: registerUser()
+Ev -> Au: logEvent("user_registered")
+alt First Caller
+    Ev --> Inv: User {role: Admin, isActive: true}
+else Subsequent Caller
+    Ev --> Inv: User {role: Viewer, isActive: false}
+    note over Inv, App: Redirected to AwaitingApproval
+    Inv -> Ev: approveUser() (Called by Admin)
+    Ev -> Au: logEvent("user_approved")
+    Ev --> Inv: Role assigned & activated
+end
+
+== Phase 3: Evidence Submission ==
+Inv -> App: select file
+App -> App: crypto.subtle.digest(SHA-256)
+App -> Ev: createEvidenceAdvanced(metadata, hash)
 Ev -> Au: logEvent("create")
 Ev --> App: Evidence ID
-App -> Ev: uploadFileChunks(data)
-Ev --> App: success
-App --> Inv: Upload Complete
+App -> Ev: uploadEvidenceChunk() (Loop)
+Ev --> App: Upload complete
 
-== 3. Custody Transfer ==
-Inv -> Ev: transferCustody(recipient)
+== Phase 4: Custody Transfer ==
+Inv -> Ev: transferCustody() (Current Custodian)
 Ev -> Au: logEvent("transfer")
-Ev --> Inv: Pending Transfer
-
-Inv -> Ev: acceptTransfer(custodyId)
+Ev --> Inv: CustodyRecord (#Pending)
+Inv -> Ev: acceptTransfer() (Recipient on Evidence Board)
 Ev -> Au: logEvent("custody_accept")
-Ev --> Inv: Transfer Finalized
+Ev --> Inv: currentCustodian updated
 
-== 4. Integrity Verification ==
-Inv -> Ev: verifyIntegrity(evidenceId)
+== Phase 5: Access Requests ==
+Inv -> Ev: requestDownloadAccess()
+Ev --> Inv: Request pending
+Inv -> Ev: resolveAccessRequest() (By Admin/Custodian)
+Ev -> Ev: Generate Download Token
+Ev --> Inv: Token granted
+
+== Phase 6: Integrity Verification ==
+Inv -> Ev: verifyIntegrity() (Admin or Auditor)
 Ev -> Au: logEvent("verify_integrity")
-Ev --> Inv: storedHash
-App -> App: recomputeHash(file)
-App -> App: compare(storedHash, newHash)
-App --> Inv: Integrity Validated
+Ev --> App: storedHash
+App -> App: reconstruct chunks & re-hash
+App -> App: compare(recomputed, stored)
+App --> Inv: isValid flag returned
+
 @enduml

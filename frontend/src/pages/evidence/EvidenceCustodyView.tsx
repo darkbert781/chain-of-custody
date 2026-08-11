@@ -4,7 +4,7 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Clock, ShieldCheck, ArrowRightLeft, CheckCircle2, FileBox } from 'lucide-react';
 import { getEvidenceActor, getAuditActor } from '@/lib/ic/actors';
-import { parseMotokoTimestamp } from '@/lib/motokoUtils';
+import { parseMotokoTimestamp, unwrapMotokoOptional, parsePrincipalToString } from '@/lib/motokoUtils';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { motion } from 'framer-motion';
@@ -20,13 +20,15 @@ export default function EvidenceCustodyView() {
             if (!id) return;
             try {
                 const auditActor = await getAuditActor();
-                const rawLogs = await auditActor.getEvidenceAuditTrail(id);
+                const rawLogs = await auditActor.getAuditLogs([], [], []) as any[];
                 
-                const normalizedLogs = (rawLogs as any[]).map(log => ({
-                    id: log.id,
-                    actionType: log.actionType,
-                    userId: log.userId.toString(),
-                    userName: log.userName ? log.userName[0] : 'Unknown User',
+                const filteredLogs = rawLogs.filter(log => unwrapMotokoOptional(log.evidenceId) === id);
+
+                const normalizedLogs = filteredLogs.map(log => ({
+                    id: log.id.toString(),
+                    actionType: log.eventType || 'Unknown',
+                    userId: parsePrincipalToString(log.userId),
+                    userName: parsePrincipalToString(log.userId), // simplified, actual user name requires user map
                     details: log.details,
                     timestamp: format(parseMotokoTimestamp(log.timestamp)!, 'PP pp'),
                     rawTimestamp: parseMotokoTimestamp(log.timestamp)?.getTime() || 0

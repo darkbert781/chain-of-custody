@@ -1,0 +1,96 @@
+@startuml
+top to bottom direction
+skinparam BackgroundColor white
+skinparam defaultFontSize 14
+skinparam ArrowFontSize 12
+skinparam nodesep 50
+skinparam ranksep 80
+
+' Classic DFD Styling
+skinparam UsecaseBackgroundColor #DAE8FC
+skinparam UsecaseBorderColor #1D4E89
+skinparam RectangleBackgroundColor #D5E8D4
+skinparam RectangleBorderColor #82B366
+skinparam DatabaseBackgroundColor #E1D5E7
+skinparam DatabaseBorderColor #9673A6
+skinparam PackageBorderColor #FF0000
+skinparam PackageBorderStyle dashed
+
+title Security-Enhanced Level-1 Data Flow Diagram
+
+' TOP LEVEL: External Entities
+rectangle "Internet Identity API\n(External WebAuthn)" as II #FFF2CC
+rectangle "Investigator / Admin\n(Untrusted Endpoint)" as User
+
+' MIDDLE LEVEL: Client Environment
+package "Client-Side Environment" <<Trust Boundary>> {
+    usecase "1.0\nGenerate\nDelegation Keys" as P1
+    usecase "2.0\nCompute SHA-256\n(Data in use)" as P2
+}
+
+' BOTTOM LEVEL: On-Chain Environment
+package "ICP Blockchain Network (Trusted Execution Zone)" <<Trust Boundary>> {
+    
+    ' Processes
+    usecase "3.0\nEnforce RBAC\n& Register" as P3
+    usecase "4.0\nIngest Evidence\n(Smart Contract)" as P4
+    usecase "5.0\nExecute Custody\nTransfer" as P5
+    usecase "6.0\nManage Access\nRequests" as P6
+    usecase "7.0\nVerify Integrity\n& Re-Hash" as P7
+
+    ' Data Stores
+    database "D1: User Registry\n(On-Chain State)" as D1
+    database "D2: Evidence DB\n(On-Chain State)" as D2
+    database "D3: Custody Ledger\n(Cryptographic Chain)" as D3
+    database "D4: Token DB\n(Download Access)" as D4
+    database "D5: Immutable Audit Log\n(Append-Only Ledger)" as D5 #F8CECC
+}
+
+' Force vertical alignment to ensure chronological order top-to-bottom
+II -[hidden]right-> User
+User -[hidden]down-> P1
+P3 -[hidden]down-> P4
+P4 -[hidden]down-> P5
+P5 -[hidden]down-> P6
+P6 -[hidden]down-> P7
+D1 -[hidden]down-> D2
+D2 -[hidden]down-> D3
+D3 -[hidden]down-> D4
+D4 -[hidden]down-> D5
+
+' Flows (Continuously Numbered 1-21)
+
+' Phase 1: Auth
+User --> P1 : "1. Biometric Auth"
+P1 <--> II : "2. WebAuthn Challenge"
+P1 --> User : "3. Session Identity"
+
+' Phase 2: Registration
+User --> P3 : "4. Signed Reg Req"
+P3 --> D1 : "5. Write Profile"
+P3 --> D5 : "6. Log: register"
+
+' Phase 3: Ingestion
+User --> P2 : "7. Select Evidence"
+P2 --> P4 : "8. Encrypted Data\n+ Client Hash"
+P4 --> D1 : "9. Read RBAC"
+P4 --> D2 : "10. Store Hash & Chunks"
+P4 --> D5 : "11. Log: create"
+
+' Phase 4: Transfer
+User --> P5 : "12. Transfer Req"
+P5 --> D3 : "13. Append Record"
+P5 --> D5 : "14. Log: transfer"
+
+' Phase 5: Access Requests
+User --> P6 : "15. Access Req"
+P6 --> D4 : "16. Store Token"
+P6 --> D5 : "17. Log: access"
+
+' Phase 6: Verification
+User --> P7 : "18. Verify Req"
+D2 --> P7 : "19. Read Stored Hash"
+P7 --> User : "20. Match Result"
+P7 --> D5 : "21. Log: verify"
+
+@enduml

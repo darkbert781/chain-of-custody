@@ -27,6 +27,7 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
     const { user } = useAuthStore();
     const [isLoading, setIsLoading] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(0);
+    const [uploadPhase, setUploadPhase] = useState<string>('');
     const [file, setFile] = useState<File | null>(null);
     const [formData, setFormData] = useState({
         caseNumber: '',
@@ -55,6 +56,7 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
         }
 
         setIsLoading(true);
+        setUploadPhase('Reading file into memory...');
         try {
             const actor = await getEvidenceActor();
             
@@ -62,6 +64,7 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
             const arrayBuffer = await file.arrayBuffer();
             const byteArray = new Uint8Array(arrayBuffer);
 
+            setUploadPhase('Calculating SHA-256 hash...');
             // Compute SHA-256 hash
             const hashBuffer = await crypto.subtle.digest('SHA-256', arrayBuffer);
             const hashArray = Array.from(new Uint8Array(hashBuffer));
@@ -77,6 +80,7 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
             const totalChunks = Math.ceil(arrayBuffer.byteLength / CHUNK_SIZE);
             setUploadProgress(10); // Hashing complete, creating metadata
             
+            setUploadPhase('Writing metadata to ICP...');
             const fileExt = file.name.includes('.') ? '.' + file.name.split('.').pop() : '';
 
             const result = await actor.createEvidenceAdvanced(
@@ -105,6 +109,7 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
                 const evidenceId = (result as any).id;
                 
                 for (let i = 0; i < totalChunks; i++) {
+                    setUploadPhase(`Uploading chunk ${i + 1} of ${totalChunks}...`);
                     const start = i * CHUNK_SIZE;
                     const end = Math.min(start + CHUNK_SIZE, arrayBuffer.byteLength);
                     const chunk = new Uint8Array(arrayBuffer.slice(start, end));
@@ -116,7 +121,8 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
                     setUploadProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
                 }
 
-                toast.success("Evidence secured on blockchain!");
+                setUploadPhase('Finalizing on blockchain...');
+                toast.success("Evidence uploaded to blockchain!");
                 addNotification({
                     title: 'New Evidence',
                     message: `Evidence ${formData.caseNumber} (${evidenceTypeToUse}) was securely recorded on-chain.`,
@@ -129,16 +135,18 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
                     caseNumber: '', description: '', tags: '', deviceMAC: '', deviceIP: '', legalAuthority: '', evidenceType: ''
                 });
                 setUploadProgress(0);
+                setUploadPhase('');
             } else {
                 throw new Error("Creation failed, check console");
             }
 
         } catch (error: any) {
             console.error("Upload failed:", error);
-            toast.error(error.message || "Failed to secure evidence");
+            toast.error(error.message || "Failed to upload evidence");
         } finally {
             setIsLoading(false);
             setUploadProgress(0);
+            setUploadPhase('');
         }
     };
 
@@ -277,10 +285,10 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
                             {isLoading ? (
                                 <>
                                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                    {uploadProgress > 0 ? `Uploading Chunks: ${uploadProgress}%` : 'Securing to Blockchain...'}
+                                    {uploadPhase} {uploadProgress > 10 ? `(${uploadProgress}%)` : ''}
                                 </>
                             ) : (
-                                "Secure Payload"
+                                "Upload Evidence"
                             )}
                         </Button>
                     </DialogFooter>

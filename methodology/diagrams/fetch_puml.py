@@ -23,4 +23,4 @@ def render_plantuml(input_file, output_file):
         print(f"Failed to fetch image: {e}")
 
 if __name__ == "__main__":
-    render_plantuml("04_sequence_simple.puml", "04_sequence_simple.png")
+    render_plantuml("03_data_flow.puml", "03_data_flow.png")

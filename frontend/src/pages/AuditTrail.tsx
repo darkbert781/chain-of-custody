@@ -233,89 +233,91 @@ const AuditTrail = () => {
           </div>
         </div>
 
-        {/* Vertical Timeline */}
-        <div className="timeline-container px-4">
-          <div className="space-y-2">
-            <AnimatePresence mode="popLayout">
-              {filteredLogs.map((log, i) => {
-                const config = EVENT_CONFIG[log.eventType] || { icon: Terminal, color: 'text-muted-foreground', bg: 'bg-muted' };
-                const Icon = config.icon;
-                const evId = log.evidenceId && log.evidenceId[0] ? log.evidenceId[0] : null;
-
-                return (
-                  <motion.div
-                    key={log.id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: i * 0.05, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-                    className="timeline-item group"
-                  >
-                    {/* The Node Icon */}
-                    <div className={cn(
-                      "timeline-node",
-                      config.bg,
-                      config.color
-                    )}>
-                      <Icon className="w-3.5 h-3.5" />
-                    </div>
-
-                    {/* The Event Card */}
-                    <div className="timeline-content">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
-                        <div className="flex items-center gap-3">
-                          <div className={cn("px-2.5 py-1 rounded-lg font-bold text-[10px] uppercase tracking-wider border", config.bg, config.color)}>
-                            {log.eventType}
+        {/* Sleek Data Table View */}
+        <div className="bg-card border border-border/50 rounded-2xl shadow-sm overflow-hidden mt-6">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-slate-50/50 text-[10px] uppercase text-muted-foreground font-black tracking-wider border-b border-border/50">
+                <tr>
+                  <th className="px-6 py-4">Event Details</th>
+                  <th className="px-6 py-4">Cryptographic Object</th>
+                  <th className="px-6 py-4">Authorized Investigator</th>
+                  <th className="px-6 py-4 whitespace-nowrap">Timestamp</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50">
+                <AnimatePresence mode="popLayout">
+                  {filteredLogs.map((log, i) => {
+                    const config = EVENT_CONFIG[log.eventType] || { icon: Terminal, color: 'text-muted-foreground', bg: 'bg-slate-100' };
+                    const Icon = config.icon;
+                    const evId = log.evidenceId && log.evidenceId[0] ? log.evidenceId[0] : null;
+                    
+                    return (
+                      <motion.tr
+                        key={log.id}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: i * 0.02, duration: 0.3 }}
+                        className="group hover:bg-slate-50/50 transition-colors"
+                      >
+                        <td className="px-6 py-4 align-top">
+                          <div className="flex items-start gap-4">
+                            <div className={cn("p-2 rounded-xl shrink-0 border border-transparent shadow-sm", config.bg, config.color)}>
+                              <Icon className="w-4 h-4" />
+                            </div>
+                            <div className="flex flex-col gap-1.5">
+                              <span className="font-bold text-slate-900 tracking-tight uppercase text-[11px]">{log.eventType}</span>
+                              <span className="text-xs text-muted-foreground line-clamp-2 leading-relaxed" title={log.details}>
+                                {log.details}
+                              </span>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-                            <Clock className="w-3.5 h-3.5" />
+                        </td>
+                        <td className="px-6 py-4 align-top">
+                          {log.evidenceId ? (
+                            <span className="font-mono text-[11px] text-primary font-bold bg-primary/5 px-2.5 py-1 rounded-md border border-primary/20 whitespace-nowrap shadow-sm">
+                              {log.evidenceId.length > 20 ? `${log.evidenceId.substring(0, 8)}...${log.evidenceId.substring(log.evidenceId.length - 8)}` : log.evidenceId}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground/50 italic text-[11px]">System Scope</span>
+                          )}
+                        </td>
+                        <td className="px-6 py-4 align-top">
+                          <div className="flex items-center gap-2 text-muted-foreground">
+                            <UserIcon className="w-3.5 h-3.5 opacity-50" />
+                            <code className="text-[11px] font-mono bg-muted/50 px-2 py-1 rounded-md border border-border/50 shadow-sm" title={log.userId}>
+                              {log.userId.length > 20 ? `${log.userId.substring(0, 15)}...` : log.userId}
+                            </code>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 align-top whitespace-nowrap">
+                          <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500 bg-slate-50 px-2.5 py-1 rounded-full border border-slate-100">
+                            <Clock className="w-3 h-3" />
                             {log.timestamp}
                           </div>
+                        </td>
+                      </motion.tr>
+                    );
+                  })}
+                </AnimatePresence>
+                
+                {filteredLogs.length === 0 && !isLoading && (
+                  <tr>
+                    <td colSpan={4} className="px-6 py-16 text-center">
+                      <div className="flex flex-col items-center justify-center gap-4 text-muted-foreground">
+                        <div className="w-16 h-16 rounded-full bg-slate-50 flex items-center justify-center">
+                          <History className="w-8 h-8 text-slate-300" />
                         </div>
-                        <div className="text-[10px] font-mono font-bold text-muted-foreground bg-muted/50 px-2 py-1 rounded border border-border/30">
-                          LOG-ID: {log.id.padStart(6, '0')}
-                        </div>
-                      </div>
-
-                      <div className="space-y-4">
-                        <p className="text-[15px] font-semibold text-foreground leading-snug">
-                          {log.details}
-                        </p>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-5 border-t border-border/40">
-                          <div className="space-y-2">
-                            <div className="text-[10px] uppercase text-muted-foreground font-black tracking-widest">Authorized Investigator</div>
-                            <div className="flex items-center gap-2 group/principal">
-                              <UserIcon className="w-3.5 h-3.5 text-primary/40" />
-                              <code className="text-[11px] font-mono text-foreground/70 break-all bg-muted/20 px-2 py-1 rounded-lg border border-border/20">
-                                {log.userId}
-                              </code>
-                            </div>
-                          </div>
-                          {log.evidenceId && (
-                            <div className="space-y-2">
-                              <div className="text-[10px] uppercase text-muted-foreground font-black tracking-widest">Cryptographic Object</div>
-                              <div className="flex items-center gap-2">
-                                <FileBox className="w-3.5 h-3.5 text-primary/40" />
-                                <span className="font-mono text-[11px] text-primary font-bold bg-primary/5 px-2 py-1 rounded-lg border border-primary/10">
-                                  {log.evidenceId}
-                                </span>
-                              </div>
-                            </div>
-                          )}
+                        <div>
+                          <h3 className="font-bold text-slate-900">No logs found</h3>
+                          <p className="text-sm">Try adjusting your filters or search terms.</p>
                         </div>
                       </div>
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </AnimatePresence>
-
-            {filteredLogs.length === 0 && !isLoading && (
-              <div className="flex flex-col items-center justify-center py-20 text-center space-y-4 opacity-50">
-                <History className="w-12 h-12" />
-                <p className="text-sm font-medium">No events found in the audit ledger</p>
-              </div>
-            )}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
