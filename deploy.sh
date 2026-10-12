@@ -4,7 +4,7 @@
 set -e
 
 echo "========================================="
-echo "STEP 1: Start Fresh & Deploy Backend"
+echo "Starting Fresh & Deploying Backend"
 echo "========================================="
 icp network stop || true
 rm -rf .icp/
@@ -13,7 +13,7 @@ icp deploy
 
 echo ""
 echo "========================================="
-echo "STEP 2: Update the Frontend"
+echo "Updating the Frontend"
 echo "========================================="
 if [ -f .icp/cache/mappings/local.ids.json ]; then
     EVIDENCE_ID=$(grep -o '"evidence": *"[^"]*' .icp/cache/mappings/local.ids.json | grep -o '[^"]*$')
@@ -58,7 +58,7 @@ set -e
 
 echo ""
 echo "========================================="
-echo "STEP 4: Link the Canisters"
+echo "Linking the Canisters"
 echo "========================================="
 icp canister call $EVIDENCE_ID setAuditCanisterId "(\"$AUDIT_ID\")"
 icp canister call $DASHBOARD_ID setEvidenceCanisterId "(\"$EVIDENCE_ID\")"
@@ -66,7 +66,7 @@ icp canister call $AUDIT_ID setEvidenceCanisterId "(\"$EVIDENCE_ID\")"
 
 echo ""
 echo "========================================="
-echo "STEP 5: Setup Complete!"
+echo "Setup Complete!"
 echo "========================================="
 echo "The system is fully deployed and linked."
 echo "Please follow these manual steps in your browser:"

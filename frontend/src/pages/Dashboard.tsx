@@ -3,8 +3,10 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getEvidenceActor, getAuditActor } from '@/lib/ic/actors';
 import { useAuthStore } from '@/stores/authStore';
-import { Users, FileBox, FolderOpen, TrendingUp, HelpCircle, HardDrive } from 'lucide-react';
+import { Users, FileBox, FolderOpen, TrendingUp, HelpCircle, HardDrive, Camera, Eye, Sparkles } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts';
+import { getAllCrimeScenePhotos, StoredCrimeScenePhoto } from '@/lib/photoStorage';
+import { ImageLightboxModal } from '@/components/evidence/ImageLightboxModal';
 
 export default function Dashboard() {
   const { user } = useAuthStore();
@@ -20,6 +22,11 @@ export default function Dashboard() {
   const [systemActivity, setSystemActivity] = useState<any[]>([]);
   const [chartData, setChartData] = useState<any[]>([]);
 
+  // Crime Scene Photos Lightbox State
+  const [crimeScenePhotos, setCrimeScenePhotos] = useState<StoredCrimeScenePhoto[]>([]);
+  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+  const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
+
   // Utility to format bytes
   const formatBytes = (bytes: number) => {
     if (bytes === 0) return '0 B';
@@ -30,6 +37,9 @@ export default function Dashboard() {
   };
 
   useEffect(() => {
+    // Load local crime scene photos
+    setCrimeScenePhotos(getAllCrimeScenePhotos());
+
     const fetchDashboardData = async () => {
       try {
         const evidenceActor = await getEvidenceActor();
@@ -273,6 +283,66 @@ export default function Dashboard() {
           </Card>
         </div>
 
+        {/* Crime Scene Photos & Visual Media Gallery Card */}
+        {crimeScenePhotos.length > 0 && (
+          <Card className="shadow-sm border border-amber-500/20 rounded-2xl bg-gradient-to-r from-amber-500/5 via-amber-500/10 to-transparent p-2">
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400">
+                  <Camera className="w-5 h-5" />
+                </div>
+                <div>
+                  <CardTitle className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    Crime Scene Visual Evidence Gallery
+                    <span className="text-xs bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold px-2 py-0.5 rounded-full">
+                      {crimeScenePhotos.length} Photo{crimeScenePhotos.length === 1 ? '' : 's'}
+                    </span>
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground">
+                    Click any image to inspect in full resolution with cryptographic SHA-256 verification & metadata.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  setSelectedPhotoIndex(0);
+                  setIsLightboxOpen(true);
+                }}
+                className="text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-1.5 rounded-xl border border-amber-500/30 transition-colors"
+              >
+                <Eye className="w-3.5 h-3.5" /> Launch In-System Lightbox
+              </button>
+            </CardHeader>
+            <CardContent className="pt-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+                {crimeScenePhotos.slice(0, 6).map((photo, idx) => (
+                  <div
+                    key={photo.id}
+                    onClick={() => {
+                      setSelectedPhotoIndex(idx);
+                      setIsLightboxOpen(true);
+                    }}
+                    className="group relative aspect-square rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-950 cursor-pointer hover:border-amber-500 transition-all hover:scale-[1.03] shadow-md"
+                  >
+                    <img
+                      src={photo.dataUrl}
+                      alt={photo.name}
+                      className="w-full h-full object-cover group-hover:opacity-90 transition-opacity"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity p-2 flex flex-col justify-end">
+                      <p className="text-[11px] font-bold text-white truncate">{photo.name}</p>
+                      <p className="text-[10px] text-amber-400 truncate">{photo.caseNumber || 'Case'}</p>
+                    </div>
+                    <div className="absolute top-2 right-2 p-1 rounded-lg bg-black/60 backdrop-blur-md text-amber-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <Eye className="w-3.5 h-3.5" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Bottom Section */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <Card className="lg:col-span-2 shadow-sm border border-border/50 rounded-2xl bg-white">
@@ -321,6 +391,27 @@ export default function Dashboard() {
         </div>
 
       </div>
+
+      {/* Lightbox Modal Viewer */}
+      <ImageLightboxModal
+        isOpen={isLightboxOpen}
+        onClose={() => setIsLightboxOpen(false)}
+        initialIndex={selectedPhotoIndex}
+        images={crimeScenePhotos.map((photo) => ({
+          id: photo.id,
+          url: photo.dataUrl,
+          title: photo.name,
+          caption: photo.caption,
+          caseNumber: photo.caseNumber,
+          evidenceId: photo.evidenceId,
+          mimeType: photo.mimeType,
+          fileSize: photo.size,
+          hash: photo.hash,
+          createdAt: photo.createdAt,
+          collectorName: photo.collectorName,
+          isCrimeScenePhoto: true
+        }))}
+      />
     </DashboardLayout>
   );
 }

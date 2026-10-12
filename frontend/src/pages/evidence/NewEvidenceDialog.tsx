@@ -11,16 +11,24 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { UploadCloud, File, AlertCircle, Loader2 } from 'lucide-react';
+import { UploadCloud, File, AlertCircle, Loader2, Camera, X, Image as ImageIcon } from 'lucide-react';
 import { getEvidenceActor } from '@/lib/ic/actors';
 import { useNotificationStore } from '@/stores/notificationStore';
 import { toast } from 'sonner';
 import { useAuthStore } from '@/stores/authStore';
+import { saveCrimeScenePhotos, fileToDataUrl, computeFileHash } from '@/lib/photoStorage';
 
 interface NewEvidenceDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onSuccess: () => void;
+}
+
+interface SelectedPhoto {
+    id: string;
+    file: File;
+    previewUrl: string;
+    caption: string;
 }
 
 export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidenceDialogProps) {
@@ -29,12 +37,11 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
     const [uploadProgress, setUploadProgress] = useState(0);
     const [uploadPhase, setUploadPhase] = useState<string>('');
     const [file, setFile] = useState<File | null>(null);
+    const [photoFiles, setPhotoFiles] = useState<SelectedPhoto[]>([]);
     const [formData, setFormData] = useState({
         caseNumber: '',
         description: '',
         tags: '',
-        deviceMAC: '',
-        deviceIP: '',
         legalAuthority: '',
         evidenceType: ''
     });
@@ -46,6 +53,36 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
             const selectedFile = e.target.files[0];
             setFile(selectedFile);
         }
+    };
+
+    const handlePhotoAdd = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (e.target.files && e.target.files.length > 0) {
+            const newPhotos: SelectedPhoto[] = [];
+            Array.from(e.target.files).forEach((f, idx) => {
+                if (f.type.startsWith('image/')) {
+                    newPhotos.push({
+                        id: `photo_${Date.now()}_${idx}`,
+                        file: f,
+                        previewUrl: URL.createObjectURL(f),
+                        caption: ''
+                    });
+                }
+            });
+            setPhotoFiles(prev => [...prev, ...newPhotos]);
+            toast.info(`Added ${newPhotos.length} crime scene photo(s)`);
+        }
+    };
+
+    const handleRemovePhoto = (id: string) => {
+        setPhotoFiles(prev => {
+            const target = prev.find(p => p.id === id);
+            if (target) URL.revokeObjectURL(target.previewUrl);
+            return prev.filter(p => p.id !== id);
+        });
+    };
+
+    const handlePhotoCaptionChange = (id: string, caption: string) => {
+        setPhotoFiles(prev => prev.map(p => p.id === id ? { ...p, caption } : p));
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -99,8 +136,8 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
                 formData.legalAuthority ? [formData.legalAuthority] : [],
                 [], // deviceSerial
                 [], // deviceIMEI
-                formData.deviceMAC ? [formData.deviceMAC] : [],
-                formData.deviceIP ? [formData.deviceIP] : [],
+                [], // deviceMAC
+                [], // deviceIP
                 [], // deviceAccountId
                 [] // retentionExpiry
             );
@@ -118,19 +155,40 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
                     await actor.uploadEvidenceChunk(evidenceId, BigInt(i), Array.from(chunk));
                     
                     // Update progress
-                    setUploadProgress(10 + Math.round(((i + 1) / totalChunks) * 90));
+                    setUploadProgress(10 + Math.round(((i + 1) / totalChunks) * 80));
+                }
+
+                // Process and save optional crime scene photos if attached
+                if (photoFiles.length > 0) {
+                    setUploadPhase(`Saving ${photoFiles.length} Crime Scene Photos...`);
+                    const processedPhotos = [];
+                    for (const photoItem of photoFiles) {
+                        const dataUrl = await fileToDataUrl(photoItem.file);
+                        const photoHash = await computeFileHash(photoItem.file);
+                        processedPhotos.push({
+                            name: photoItem.file.name,
+                            dataUrl,
+                            size: photoItem.file.size,
+                            mimeType: photoItem.file.type || 'image/jpeg',
+                            hash: photoHash,
+                            caption: photoItem.caption,
+                            collectorName: user?.name || 'Investigator'
+                        });
+                    }
+                    saveCrimeScenePhotos(evidenceId, formData.caseNumber, processedPhotos);
                 }
 
                 setUploadPhase('Finalizing on blockchain...');
-                toast.success("Evidence uploaded to blockchain!");
+                toast.success(`Evidence uploaded to blockchain with ${photoFiles.length} crime scene photo(s)!`);
                 addNotification({
                     title: 'New Evidence',
-                    message: `Evidence ${formData.caseNumber} (${evidenceTypeToUse}) was securely recorded on-chain.`,
+                    message: `Evidence ${formData.caseNumber} (${evidenceTypeToUse}) with ${photoFiles.length} photos was securely recorded on-chain.`,
                     type: 'info'
                 });
                 onSuccess();
                 onOpenChange(false);
                 setFile(null);
+                setPhotoFiles([]);
                 setFormData({
                     caseNumber: '', description: '', tags: '', deviceMAC: '', deviceIP: '', legalAuthority: '', evidenceType: ''
                 });
@@ -217,28 +275,7 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
                         />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                            <Label htmlFor="deviceMAC" className="text-slate-700 font-bold">Device MAC (Optional)</Label>
-                            <Input
-                                id="deviceMAC"
-                                placeholder="00:1B:44:11:3A:B7"
-                                value={formData.deviceMAC}
-                                onChange={(e) => setFormData({ ...formData, deviceMAC: e.target.value })}
-                                className="bg-slate-50 border-slate-200 focus-visible:ring-primary/20"
-                            />
-                        </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="deviceIP" className="text-slate-700 font-bold">Device IP (Optional)</Label>
-                            <Input
-                                id="deviceIP"
-                                placeholder="192.168.1.100"
-                                value={formData.deviceIP}
-                                onChange={(e) => setFormData({...formData, deviceIP: e.target.value})}
-                                className="bg-slate-50 border-slate-200 focus-visible:ring-primary/20"
-                            />
-                        </div>
-                    </div>
+
                     
                     <div className="space-y-2">
                         <Label htmlFor="tags">Tags (comma separated)</Label>
@@ -275,6 +312,68 @@ export function NewEvidenceDialog({ open, onOpenChange, onSuccess }: NewEvidence
                                 )}
                             </Label>
                         </div>
+                    </div>
+
+                    {/* Crime Scene Photos (Optional) Upload Section */}
+                    <div className="space-y-3 p-4 bg-amber-500/5 rounded-xl border border-amber-500/20">
+                        <div className="flex items-center justify-between">
+                            <Label htmlFor="crime-scene-photos" className="text-amber-800 dark:text-amber-300 font-bold flex items-center gap-2 text-sm">
+                                <Camera className="w-4 h-4 text-amber-500" />
+                                Crime Scene Photos (Optional)
+                            </Label>
+                            <span className="text-xs text-amber-600/80 font-medium">
+                                {photoFiles.length} photo(s) attached
+                            </span>
+                        </div>
+
+                        <div className="border border-dashed border-amber-500/30 rounded-lg p-4 bg-background text-center hover:bg-amber-500/10 transition-colors">
+                            <Input
+                                id="crime-scene-photos"
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                className="hidden"
+                                onChange={handlePhotoAdd}
+                            />
+                            <Label htmlFor="crime-scene-photos" className="cursor-pointer flex flex-col items-center gap-1">
+                                <ImageIcon className="w-6 h-6 text-amber-500/80 mb-1" />
+                                <span className="text-xs font-semibold text-foreground">Attach Crime Scene Photos</span>
+                                <span className="text-[11px] text-muted-foreground">JPG, PNG, WEBP (Supports multiple selection)</span>
+                            </Label>
+                        </div>
+
+                        {/* Selected Photos Previews with Caption inputs */}
+                        {photoFiles.length > 0 && (
+                            <div className="space-y-2 pt-2">
+                                {photoFiles.map((photo) => (
+                                    <div key={photo.id} className="flex items-center gap-3 p-2 bg-background rounded-lg border border-border">
+                                        <img
+                                            src={photo.previewUrl}
+                                            alt={photo.file.name}
+                                            className="w-12 h-12 rounded object-cover border border-border flex-shrink-0"
+                                        />
+                                        <div className="flex-1 min-w-0 space-y-1">
+                                            <p className="text-xs font-medium truncate">{photo.file.name}</p>
+                                            <Input
+                                                placeholder="Add caption (e.g. Impact mark on entry window)..."
+                                                value={photo.caption}
+                                                onChange={(e) => handlePhotoCaptionChange(photo.id, e.target.value)}
+                                                className="h-7 text-xs bg-muted/30"
+                                            />
+                                        </div>
+                                        <Button
+                                            type="button"
+                                            size="icon"
+                                            variant="ghost"
+                                            className="h-8 w-8 text-destructive hover:bg-destructive/10 flex-shrink-0"
+                                            onClick={() => handleRemovePhoto(photo.id)}
+                                        >
+                                            <X className="w-4 h-4" />
+                                        </Button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
 
                     <DialogFooter>

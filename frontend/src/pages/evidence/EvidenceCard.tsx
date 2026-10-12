@@ -23,6 +23,8 @@ import {
     Shield,
     ChevronDown,
     ChevronUp,
+    Camera,
+    Image as ImageIcon
 } from "lucide-react";
 import {
     DropdownMenu,
@@ -39,6 +41,9 @@ import { toast } from "sonner";
 
 import { useAuthStore } from "@/stores/authStore";
 import { EvidenceRecord } from "./Evidence";
+import { getCrimeScenePhotos, fetchAndSyncCrimeScenePhotos } from "@/lib/photoStorage";
+import { getSupplementsForEvidence } from "@/lib/supplementStorage";
+import { PlusCircle, Users } from "lucide-react";
 
 interface EvidenceCardProps {
     evidence: EvidenceRecord;
@@ -53,6 +58,7 @@ interface EvidenceCardProps {
     onRejectDeletion: (id: string) => void;
     onRequestCustody: (id: string) => void;
     onViewCustodyRequests: (id: string) => void;
+    onProposeSupplement?: (evidence: EvidenceRecord) => void;
 }
 
 const formatRelativeTime = (ts: string | Date | null | undefined) => {
@@ -90,11 +96,29 @@ export function EvidenceCard({
     onRejectDeletion,
     onRequestCustody,
     onViewCustodyRequests,
+    onProposeSupplement,
 }: EvidenceCardProps) {
     const { user } = useAuthStore();
     const isCurrentUserCustodian = user?.principal === evidence.currentCustodian;
     const isCurrentUserCreator = user?.principal === evidence.owner;
     
+    // Check attached Crime Scene Photos & Supplements
+    const [attachedPhotos, setAttachedPhotos] = React.useState(() => getCrimeScenePhotos(evidence.id));
+    React.useEffect(() => {
+        const local = getCrimeScenePhotos(evidence.id);
+        setAttachedPhotos(local);
+        if (local.length === 0) {
+            fetchAndSyncCrimeScenePhotos(evidence.id).then(synced => {
+                if (synced && synced.length > 0) {
+                    setAttachedPhotos(synced);
+                }
+            });
+        }
+    }, [evidence.id]);
+    const photoCount = attachedPhotos.length;
+
+    const committedSupplements = React.useMemo(() => getSupplementsForEvidence(evidence.id).filter(s => s.status === 'Approved'), [evidence.id]);
+    const supplementCount = committedSupplements.length;
 
     return (
         <motion.div
@@ -114,7 +138,11 @@ export function EvidenceCard({
                 <div className="w-full lg:w-[220px] px-4 py-4 border-b lg:border-b-0 lg:border-r border-border/30 bg-muted/10 backdrop-blur-md flex flex-col justify-between">
                     <div className="flex items-center lg:items-start gap-4 lg:flex-col lg:gap-2">
                         <div className="w-12 h-12 rounded-2xl bg-primary/5 flex items-center justify-center border border-primary/10 shadow-inner group-hover:bg-primary/10 transition-all duration-500">
-                            <FileBox className="w-6 h-6 text-primary" />
+                            {photoCount > 0 ? (
+                                <Camera className="w-6 h-6 text-amber-500" />
+                            ) : (
+                                <FileBox className="w-6 h-6 text-primary" />
+                            )}
                         </div>
                         <div>
                             <div className="flex items-center gap-2 mb-1">
@@ -144,8 +172,20 @@ export function EvidenceCard({
                 <div className="flex-1 p-4 flex flex-col justify-between">
                     <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                         <div className="flex-1 min-w-0">
-                            <h3 className="text-lg font-bold text-foreground leading-tight tracking-tight mb-2 group-hover:text-primary transition-colors duration-300 flex items-center gap-3">
+                            <h3 className="text-lg font-bold text-foreground leading-tight tracking-tight mb-2 group-hover:text-primary transition-colors duration-300 flex flex-wrap items-center gap-3">
                                 Case File: {evidence.caseNumber}
+                                {photoCount > 0 && (
+                                    <Badge variant="outline" className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 text-[10px] font-bold flex items-center gap-1 py-0.5">
+                                        <Camera className="w-3 h-3 text-amber-500" />
+                                        {photoCount} Crime Scene {photoCount === 1 ? 'Photo' : 'Photos'}
+                                    </Badge>
+                                )}
+                                {supplementCount > 0 && (
+                                    <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[10px] font-bold flex items-center gap-1 py-0.5">
+                                        <Users className="w-3 h-3 text-emerald-500" />
+                                        {supplementCount} Approved {supplementCount === 1 ? 'Amendment' : 'Amendments'}
+                                    </Badge>
+                                )}
                                 {evidence.deletionRequestedBy && (
                                     <Badge variant="destructive" className="animate-pulse shadow-[0_0_15px_rgba(239,68,68,0.4)]">
                                         Pending Deletion
@@ -164,6 +204,21 @@ export function EvidenceCard({
 
                         {/* Top Right Actions */}
                         <div className="flex items-center gap-2 shrink-0">
+                            {onProposeSupplement && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-8 text-xs font-bold border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 gap-1 rounded-xl"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        onProposeSupplement(evidence);
+                                    }}
+                                >
+                                    <PlusCircle className="w-3.5 h-3.5 text-amber-500" />
+                                    Add Case Supplement
+                                </Button>
+                            )}
+
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl text-muted-foreground hover:bg-muted/50 transition-colors" onClick={(e) => e.stopPropagation()}>
@@ -173,6 +228,13 @@ export function EvidenceCard({
                                 <DropdownMenuContent align="end" className="w-60 rounded-2xl border-border/40 shadow-2xl backdrop-blur-xl">
                                     <DropdownMenuLabel className="text-xs text-muted-foreground font-bold uppercase tracking-widest px-4 py-3">Operations</DropdownMenuLabel>
                                     <DropdownMenuSeparator className="bg-border/30" />
+
+                                    {onProposeSupplement && (
+                                        <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onProposeSupplement(evidence); }} className="rounded-xl mx-1 py-2.5 focus:bg-amber-500/5 transition-colors cursor-pointer text-amber-600 dark:text-amber-400 font-bold">
+                                            <PlusCircle className="mr-3 h-4 w-4 text-amber-500" />
+                                            <span>Propose Case Supplement</span>
+                                        </DropdownMenuItem>
+                                    )}
                                     
                                     {isCurrentUserCustodian && evidence.deletionRequestedBy && (
                                         <>

@@ -55,6 +55,8 @@ import {
 } from './evidence/EvidenceDialogs';
 import { EvidenceDetailView } from './evidence/EvidenceDetailView';
 import { NewEvidenceDialog } from './evidence/NewEvidenceDialog';
+import { ProposeSupplementDialog } from './evidence/ProposeSupplementDialog';
+import { PendingSupplementsWidget } from './evidence/PendingSupplementsWidget';
 import {
   Search,
   RefreshCw,
@@ -108,6 +110,8 @@ const EvidenceBoard = () => {
   const [selectedEvidence, setSelectedEvidence] = useState<EvidenceRecord | null>(null);
   const [isDetailViewOpen, setIsDetailViewOpen] = useState(false);
   const [isNewEvidenceOpen, setIsNewEvidenceOpen] = useState(false);
+  const [isProposeSupplementOpen, setIsProposeSupplementOpen] = useState(false);
+  const [supplementTargetEvidence, setSupplementTargetEvidence] = useState<EvidenceRecord | null>(null);
   const [isTransferOpen, setIsTransferOpen] = useState(false);
   const [isDispositionOpen, setIsDispositionOpen] = useState(false);
   const [isAccessRequestOpen, setIsAccessRequestOpen] = useState(false);
@@ -504,6 +508,9 @@ const EvidenceBoard = () => {
           </div>
         </div>
 
+        {/* Multi-Party Pending Case Amendments Widget */}
+        <PendingSupplementsWidget onRefresh={loadEvidence} />
+
         {/* Incoming Transfers Banner */}
         <AnimatePresence>
           {incomingTransfers.length > 0 && (
@@ -636,6 +643,10 @@ const EvidenceBoard = () => {
                   onRejectDeletion={handleRejectDeletion}
                   onRequestCustody={(id) => { setSelectedId(id); setIsAccessRequestOpen(true); }}
                   onViewCustodyRequests={(id) => { setSelectedId(id); setIsCustodyRequestsOpen(true); }}
+                  onProposeSupplement={(ev) => {
+                    setSupplementTargetEvidence(ev);
+                    setIsProposeSupplementOpen(true);
+                  }}
                   onViewDetail={(id) => {
                     const found = items.find(e => e.id === id);
                     if (found) {
@@ -685,6 +696,7 @@ const EvidenceBoard = () => {
         }}
         onDownload={(id) => handleDownload(id, 'RAW')}
         onVerify={handleVerify}
+        onAISummary={(id) => toast.info('AI Summary requested', { description: `Generating forensic summary for ${id}` })}
       />
         <TransferDialog
           open={isTransferOpen}
@@ -754,6 +766,17 @@ const EvidenceBoard = () => {
               </div>
             </motion.div>
           </div>
+        )}
+
+        {/* Propose Supplement Modal */}
+        {supplementTargetEvidence && (
+          <ProposeSupplementDialog
+            evidenceId={supplementTargetEvidence.id}
+            caseNumber={supplementTargetEvidence.caseNumber}
+            open={isProposeSupplementOpen}
+            onOpenChange={setIsProposeSupplementOpen}
+            onSuccess={loadEvidence}
+          />
         )}
       </div>
     </DashboardLayout>

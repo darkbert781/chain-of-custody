@@ -879,7 +879,7 @@ actor {
     storedHash   : Text;
   } {
     let user = requireRegistered(caller);
-    requireRole(user, [#Admin, #Auditor]);
+    requireRole(user, [#Admin, #Auditor, #Investigator]);
     let result = switch (
       Map.get(evidenceMap, Text.compare, evidenceId)
     ) {
