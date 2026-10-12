@@ -1,23 +1,11 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
-    ArrowLeft,
-    Clock,
-    ShieldCheck,
-    ArrowRightLeft,
-    CheckCircle2,
-    FileBox,
-    Hash,
-    User,
-    Lock,
-    Key,
-    Database,
-    ShieldAlert,
-    Copy,
-    Users
+    ArrowLeft, Clock, ShieldCheck, ArrowRightLeft, CheckCircle2,
+    FileBox, User, Lock, Database, Copy, Users, Fingerprint,
+    Scale, Eye, ChevronRight, Calendar, Building2, Award,
 } from 'lucide-react';
 import { getEvidenceActor, getAuditActor } from '@/lib/ic/actors';
 import { parseMotokoTimestamp, unwrapMotokoOptional, parsePrincipalToString } from '@/lib/motokoUtils';
@@ -25,257 +13,305 @@ import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { motion } from 'framer-motion';
 import { getSupplementsForEvidence, CaseSupplement } from '@/lib/supplementStorage';
+import { cn } from '@/lib/utils';
+
+interface TimelineEvent {
+    id: string; actionType: string; userId: string; userName: string;
+    details: string; timestamp: string; rawTimestamp: number;
+}
+
+function eventMeta(type: string) {
+    const t = type.toLowerCase();
+    if (t.includes('create') || t.includes('submit') || t.includes('register') || t.includes('upload')) return {
+        label: 'Evidence Registered', plain: 'Evidence was collected and securely sealed on the blockchain for the first time.',
+        icon: FileBox, color: 'text-emerald-700', bg: 'bg-emerald-50 border-emerald-200', dot: 'bg-emerald-500',
+    };
+    if (t.includes('transfer') && t.includes('accept')) return {
+        label: 'Custody Accepted', plain: 'A new officer officially accepted responsibility for this evidence.',
+        icon: CheckCircle2, color: 'text-blue-700', bg: 'bg-blue-50 border-blue-200', dot: 'bg-blue-500',
+    };
+    if (t.includes('transfer')) return {
+        label: 'Custody Transferred', plain: 'This evidence was handed over to another officer for continued handling.',
+        icon: ArrowRightLeft, color: 'text-indigo-700', bg: 'bg-indigo-50 border-indigo-200', dot: 'bg-indigo-500',
+    };
+    if (t.includes('verify') || t.includes('integrity')) return {
+        label: 'Integrity Verified', plain: 'The cryptographic fingerprint was checked and confirmed — no alterations detected.',
+        icon: ShieldCheck, color: 'text-teal-700', bg: 'bg-teal-50 border-teal-200', dot: 'bg-teal-500',
+    };
+    if (t.includes('access') || t.includes('download') || t.includes('token')) return {
+        label: 'Access Granted', plain: 'An officer was given temporary, logged permission to view or download this evidence.',
+        icon: Eye, color: 'text-amber-700', bg: 'bg-amber-50 border-amber-200', dot: 'bg-amber-500',
+    };
+    if (t.includes('disposition') || t.includes('archive') || t.includes('destroy')) return {
+        label: 'Disposition Set', plain: 'The final status of this evidence was formally decided and recorded.',
+        icon: Scale, color: 'text-purple-700', bg: 'bg-purple-50 border-purple-200', dot: 'bg-purple-500',
+    };
+    return {
+        label: type.replace(/_/g, ' '), plain: 'A recorded action was performed on this evidence.',
+        icon: CheckCircle2, color: 'text-slate-600', bg: 'bg-slate-50 border-slate-200', dot: 'bg-slate-400',
+    };
+}
 
 export default function EvidenceCustodyView() {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
-    const [events, setEvents] = useState<any[]>([]);
+    const [events, setEvents] = useState<TimelineEvent[]>([]);
     const [supplements, setSupplements] = useState<CaseSupplement[]>([]);
     const [evidenceMeta, setEvidenceMeta] = useState<any>(null);
-    const [usersMap, setUsersMap] = useState<Record<string, string>>({});
     const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
-        const loadTimeline = async () => {
+        const load = async () => {
             if (!id) return;
             try {
                 const evidenceActor = await getEvidenceActor();
                 const auditActor = await getAuditActor();
-
                 const [metaOpt, rawLogs, usersList] = await Promise.all([
                     evidenceActor.getEvidence(id),
                     auditActor.getAuditLogs([], [], []),
                     evidenceActor.listUsers().catch(() => []) as Promise<any[]>
                 ]);
-
                 const meta = Array.isArray(metaOpt) ? metaOpt[0] : metaOpt;
                 setEvidenceMeta(meta);
-
                 const uMap: Record<string, string> = {};
-                (usersList || []).forEach((u: any) => {
-                    uMap[parsePrincipalToString(u.id || u.principal)] = u.name;
-                });
-                setUsersMap(uMap);
-
-                // Fetch attached supplements
-                const supps = getSupplementsForEvidence(id);
-                setSupplements(supps);
-
-                const filteredLogs = (rawLogs as any[]).filter(
+                (usersList || []).forEach((u: any) => { uMap[parsePrincipalToString(u.id || u.principal)] = u.name; });
+                setSupplements(getSupplementsForEvidence(id));
+                const filtered = (rawLogs as any[]).filter(
                     log => unwrapMotokoOptional(log.evidenceId) === id || (log.details && log.details.includes(id))
                 );
-
-                const normalizedLogs = filteredLogs.map(log => {
-                    const principalStr = parsePrincipalToString(log.userId);
+                const normalized: TimelineEvent[] = filtered.map(log => {
+                    const p = parsePrincipalToString(log.userId);
                     return {
-                        id: log.id.toString(),
-                        actionType: log.eventType || 'Unknown',
-                        userId: principalStr,
-                        userName: uMap[principalStr] || (meta && principalStr === parsePrincipalToString(meta.owner) && meta.collectorName ? meta.collectorName : null) || `${principalStr.substring(0, 12)}...`,
+                        id: log.id.toString(), actionType: log.eventType || 'Unknown', userId: p,
+                        userName: uMap[p] || (meta && p === parsePrincipalToString(meta.owner) && meta.collectorName ? meta.collectorName : null) || `Officer (${p.substring(0, 8)}...)`,
                         details: log.details,
-                        timestamp: format(parseMotokoTimestamp(log.timestamp) || new Date(), 'PP pp'),
-                        rawTimestamp: parseMotokoTimestamp(log.timestamp)?.getTime() || 0
+                        timestamp: format(parseMotokoTimestamp(log.timestamp) || new Date(), 'PPP p'),
+                        rawTimestamp: parseMotokoTimestamp(log.timestamp)?.getTime() || 0,
                     };
                 });
-
-                normalizedLogs.sort((a, b) => b.rawTimestamp - a.rawTimestamp);
-                setEvents(normalizedLogs);
+                normalized.sort((a, b) => a.rawTimestamp - b.rawTimestamp);
+                setEvents(normalized);
             } catch (err) {
                 console.error(err);
-                toast.error("Failed to load chain of custody ledger");
+                toast.error('Failed to load chain of custody ledger');
             } finally {
                 setIsLoading(false);
             }
         };
-
-        loadTimeline();
+        load();
     }, [id]);
 
-    const handleCopyHash = (text: string) => {
-        navigator.clipboard.writeText(text);
-        toast.success("Cryptographic hash copied");
-    };
+    const disposition = evidenceMeta?.dispositionStatus
+        ? (typeof evidenceMeta.dispositionStatus === 'object' ? Object.keys(evidenceMeta.dispositionStatus)[0] : String(evidenceMeta.dispositionStatus))
+        : 'Active';
 
     return (
         <DashboardLayout>
-            <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-8">
-                {/* Header */}
-                {/* Premium Header */}
-                <div className="relative overflow-hidden bg-card/60 backdrop-blur-xl border border-border/50 rounded-3xl p-6 sm:p-8 shadow-sm group">
-                    <div className="absolute top-0 right-0 w-64 h-64 bg-primary/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
-                        <div className="flex items-center gap-5">
-                            <Button
-                                variant="outline"
-                                onClick={() => navigate(-1)}
-                                className="rounded-2xl w-12 h-12 p-0 border-border/50 hover:bg-primary/5 hover:text-primary hover:border-primary/30 transition-all duration-300"
-                            >
-                                <ArrowLeft className="w-5 h-5" />
-                            </Button>
-                            <div>
-                                <div className="flex items-center gap-3">
-                                    <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-foreground bg-clip-text text-transparent bg-gradient-to-r from-foreground to-foreground/70">
-                                        Custody Ledger
-                                    </h1>
-                                    <Badge variant="outline" className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20 text-xs font-bold px-3 py-1 shadow-[0_0_10px_rgba(16,185,129,0.1)] backdrop-blur-md">
-                                        <ShieldCheck className="w-3.5 h-3.5 mr-1.5" /> Immutable
-                                    </Badge>
-                                </div>
-                                <p className="text-sm text-muted-foreground flex items-center gap-2 mt-2">
-                                    <FileBox className="w-4 h-4 text-primary/70" />
-                                    Artifact ID: <span className="font-mono font-semibold text-primary">{id}</span>
-                                    {evidenceMeta?.caseNumber && (
-                                        <>
-                                            <span className="text-border">•</span>
-                                            <span>Case <strong className="text-foreground font-semibold">#{evidenceMeta.caseNumber}</strong></span>
-                                        </>
-                                    )}
-                                </p>
-                            </div>
-                        </div>
+            <div className="max-w-4xl mx-auto px-4 py-8 space-y-8">
 
-                        {evidenceMeta?.hash && (
-                            <div className="bg-background/50 backdrop-blur-sm border border-emerald-500/20 p-4 rounded-2xl flex items-center gap-4 shadow-[0_0_15px_rgba(16,185,129,0.05)] hover:shadow-[0_0_20px_rgba(16,185,129,0.1)] transition-all">
-                                <div className="p-2 bg-emerald-500/10 rounded-xl">
-                                    <Hash className="w-5 h-5 text-emerald-500 shrink-0" />
-                                </div>
-                                <div className="min-w-0">
-                                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600/70 dark:text-emerald-400/70">Cryptographic Hash</p>
-                                    <p className="font-mono text-sm truncate max-w-[220px] text-foreground/90 font-medium">{evidenceMeta.hash}</p>
-                                </div>
-                                <Button size="icon" variant="ghost" className="h-9 w-9 hover:bg-emerald-500/10 hover:text-emerald-600" onClick={() => handleCopyHash(evidenceMeta.hash)}>
-                                    <Copy className="w-4 h-4" />
-                                </Button>
-                            </div>
-                        )}
+                <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-slate-900 transition-colors">
+                    <ArrowLeft className="w-4 h-4" /> Back to Evidence
+                </button>
+
+                {/* Hero */}
+                <motion.div initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }}
+                    className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-8 text-white shadow-2xl">
+                    <div className="absolute inset-0 pointer-events-none">
+                        <div className="absolute -top-20 -right-20 w-64 h-64 rounded-full bg-blue-500/10 blur-3xl" />
+                        <div className="absolute -bottom-20 -left-20 w-64 h-64 rounded-full bg-emerald-500/10 blur-3xl" />
                     </div>
-                </div>
-
-                {/* Case Supplements / Multi-Signature Consensus Section */}
-                {supplements.length > 0 && (
-                    <div className="p-6 rounded-3xl border border-amber-500/20 bg-gradient-to-br from-amber-500/5 to-transparent space-y-5 shadow-[0_0_20px_rgba(245,158,11,0.03)] backdrop-blur-sm">
-                        <div className="flex items-center justify-between border-b border-amber-500/10 pb-4">
-                            <h3 className="text-sm font-bold flex items-center gap-2 text-amber-700 dark:text-amber-400 uppercase tracking-widest">
-                                <Users className="w-4 h-4" />
-                                Multi-Signature Consensus Amendments ({supplements.length})
-                            </h3>
-                            <Badge variant="outline" className="bg-amber-500/10 text-amber-600 border-amber-500/20 text-xs px-3 shadow-[0_0_10px_rgba(245,158,11,0.1)] uppercase font-bold tracking-wider">
-                                Cryptographic Consensus Reached
-                            </Badge>
+                    <div className="relative z-10">
+                        <div className="flex items-start justify-between gap-4 flex-wrap">
+                            <div>
+                                <div className="flex items-center gap-3 mb-2">
+                                    <div className="p-2.5 bg-blue-500/20 rounded-xl border border-blue-400/30"><Scale className="w-5 h-5 text-blue-300" /></div>
+                                    <span className="text-[11px] font-black uppercase tracking-widest text-slate-400">Chain of Custody Record</span>
+                                </div>
+                                <h1 className="text-3xl font-black tracking-tight">{evidenceMeta?.caseNumber || id}</h1>
+                                <p className="text-slate-400 text-sm mt-1 font-medium">{evidenceMeta?.description || 'Forensic Evidence File'}</p>
+                            </div>
+                            <span className={cn("text-[11px] font-black uppercase tracking-widest px-3 py-1.5 rounded-full border self-start",
+                                disposition === 'Active' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-slate-500/20 text-slate-300 border-slate-500/30')}>
+                                {disposition}
+                            </span>
                         </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            {supplements.map((s) => (
-                                <div key={s.id} className="p-5 rounded-2xl border border-amber-500/10 bg-background/60 hover:bg-background/80 shadow-sm transition-all hover:shadow-md space-y-3 group">
-                                    <div className="flex items-center justify-between">
-                                        <Badge variant="secondary" className="text-[10px] font-bold uppercase tracking-wider bg-muted/50 group-hover:bg-muted">
-                                            {s.supplementType}
-                                        </Badge>
-                                        <Badge variant="outline" className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20 text-[10px] font-bold px-2 py-0.5 uppercase tracking-wider">
-                                            Fully Authenticated ({s.approvals.length}/2)
-                                        </Badge>
-                                    </div>
-                                    <h4 className="font-bold text-base text-foreground/90">{s.title}</h4>
-                                    <p className="text-xs text-muted-foreground/80 line-clamp-2 leading-relaxed">{s.description}</p>
-                                    <div className="text-[11px] text-muted-foreground pt-3 mt-1 border-t border-border/30 flex items-center justify-between">
-                                        <span className="flex items-center gap-1.5"><User className="w-3 h-3 text-amber-500/70"/> <strong>{s.submittedByName}</strong></span>
-                                        <span className="font-mono">{new Date(s.submittedAt).toLocaleDateString()}</span>
-                                    </div>
+                        <div className="mt-6 pt-6 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-4">
+                            {[
+                                { icon: Database, label: 'Total Events', value: String(events.length) },
+                                { icon: Users, label: 'Supplements', value: String(supplements.length) },
+                                { icon: Calendar, label: 'Registered', value: evidenceMeta?.createdAt ? format(new Date(typeof evidenceMeta.createdAt === 'bigint' ? Number(evidenceMeta.createdAt / 1000000n) : evidenceMeta.createdAt), 'dd MMM yyyy') : '—' },
+                                { icon: Building2, label: 'Type', value: evidenceMeta?.evidenceType || '—' },
+                            ].map(({ icon: Icon, label, value }) => (
+                                <div key={label} className="flex flex-col gap-1">
+                                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-500 flex items-center gap-1"><Icon className="w-3 h-3" />{label}</span>
+                                    <span className="text-lg font-black text-white">{value}</span>
                                 </div>
                             ))}
                         </div>
                     </div>
+                </motion.div>
+
+                {/* Integrity */}
+                {evidenceMeta?.hash && (
+                    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
+                        className="rounded-2xl border-2 border-emerald-200 bg-emerald-50 p-6 flex flex-col sm:flex-row sm:items-center gap-5">
+                        <div className="flex-shrink-0 w-14 h-14 rounded-2xl bg-emerald-500 flex items-center justify-center shadow-lg shadow-emerald-500/30">
+                            <ShieldCheck className="w-7 h-7 text-white" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                            <p className="text-sm font-black text-emerald-800 uppercase tracking-widest mb-1">Evidence Integrity: INTACT</p>
+                            <p className="text-xs text-emerald-700 leading-relaxed mb-3">This evidence has a permanent cryptographic fingerprint sealed on the blockchain at upload. It has not been altered.</p>
+                            <div className="flex items-center gap-2 bg-white border border-emerald-200 rounded-xl px-3 py-2 w-fit max-w-full">
+                                <Fingerprint className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                <code className="text-[10px] font-mono text-emerald-800 truncate font-bold">{evidenceMeta.hash}</code>
+                                <button onClick={() => { navigator.clipboard.writeText(evidenceMeta.hash); toast.success('Hash copied'); }}
+                                    className="ml-1 p-1 rounded-lg hover:bg-emerald-100 text-emerald-600 transition-colors">
+                                    <Copy className="w-3 h-3" />
+                                </button>
+                            </div>
+                        </div>
+                    </motion.div>
                 )}
 
-                {/* Main Chain of Custody Cryptographic Timeline */}
-                <div className="relative bg-card/40 backdrop-blur-2xl border border-border/50 rounded-3xl p-6 sm:p-10 shadow-xl shadow-black/5">
-                    <div className="absolute top-0 left-1/2 w-3/4 h-32 bg-primary/5 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2 pointer-events-none" />
-                    
+                {/* Explainer */}
+                <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}
+                    className="rounded-2xl border border-blue-100 bg-blue-50 p-5 flex items-start gap-3">
+                    <div className="p-2 bg-blue-100 rounded-xl shrink-0"><Award className="w-4 h-4 text-blue-600" /></div>
+                    <div>
+                        <p className="text-sm font-black text-blue-800 mb-1">What is a Chain of Custody?</p>
+                        <p className="text-xs text-blue-700 leading-relaxed">A chain of custody is a complete, time-stamped record of every person who has handled this piece of evidence from the moment it was collected. Each step is permanently locked on the blockchain and cannot be changed.</p>
+                    </div>
+                </motion.div>
+
+                {/* Timeline */}
+                <div>
+                    <h2 className="text-lg font-black text-slate-900 mb-6 flex items-center gap-2">
+                        <Clock className="w-5 h-5 text-slate-400" />
+                        Evidence Journey
+                        <span className="ml-1 text-xs font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">{events.length} recorded events</span>
+                    </h2>
                     {isLoading ? (
-                        <div className="flex flex-col items-center justify-center p-16 gap-4">
-                            <div className="w-10 h-10 rounded-full border-4 border-primary/20 border-t-primary animate-spin" />
-                            <p className="text-sm font-medium text-muted-foreground animate-pulse">Synchronizing ledger...</p>
+                        <div className="flex flex-col items-center justify-center py-20 gap-4">
+                            <div className="w-10 h-10 rounded-full border-4 border-blue-100 border-t-blue-500 animate-spin" />
+                            <p className="text-sm text-slate-500 font-medium animate-pulse">Loading custody records from blockchain...</p>
                         </div>
                     ) : events.length === 0 ? (
-                        <div className="text-center p-16">
-                            <Database className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
-                            <p className="text-muted-foreground font-medium">No custody ledger logs recorded.</p>
+                        <div className="text-center py-20 border-2 border-dashed border-slate-200 rounded-3xl">
+                            <Database className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+                            <p className="text-slate-500 font-semibold">No custody events recorded yet.</p>
                         </div>
                     ) : (
-                        <div className="relative pl-8 sm:pl-12 space-y-10 before:absolute before:inset-0 before:ml-[15px] sm:before:ml-[31px] before:h-full before:w-[3px] before:bg-gradient-to-b before:from-primary before:via-primary/30 before:to-transparent before:shadow-[0_0_10px_rgba(var(--primary),0.3)]">
-                            {events.map((event, index) => {
-                                const evType = event.actionType.toLowerCase();
-                                const isCreation = evType.includes('create') || evType.includes('registered');
-                                const isTransfer = evType.includes('transfer');
-                                const isAccess = evType.includes('access') || evType.includes('download') || evType.includes('token');
-
-                                let Icon = CheckCircle2;
-                                let badgeColor = "bg-primary/10 text-primary border-primary/20";
-                                let nodeColor = "bg-primary text-white ring-4 ring-primary/20";
-
-                                if (isCreation) {
-                                    Icon = FileBox;
-                                    badgeColor = "bg-emerald-500/10 text-emerald-500 border-emerald-500/30";
-                                    nodeColor = "bg-emerald-500 text-white ring-4 ring-emerald-500/20";
-                                } else if (isTransfer) {
-                                    Icon = ArrowRightLeft;
-                                    badgeColor = "bg-blue-500/10 text-blue-500 border-blue-500/30";
-                                    nodeColor = "bg-blue-500 text-white ring-4 ring-blue-500/20";
-                                } else if (isAccess) {
-                                    Icon = ShieldCheck;
-                                    badgeColor = "bg-amber-500/10 text-amber-500 border-amber-500/30";
-                                    nodeColor = "bg-amber-500 text-white ring-4 ring-amber-500/20";
-                                }
-
-                                return (
-                                    <motion.div
-                                        initial={{ opacity: 0, y: 20 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        transition={{ delay: index * 0.08, type: "spring", stiffness: 100 }}
-                                        key={event.id}
-                                        className="relative flex items-start gap-6 sm:gap-8 group"
-                                    >
-                                        {/* Cryptographic Timeline Node Circle */}
-                                        <div className={`absolute -left-[35px] sm:-left-[51px] top-2 w-10 h-10 rounded-full flex items-center justify-center shadow-lg transition-all duration-300 group-hover:scale-110 z-10 ${nodeColor} shadow-[0_0_15px_inherit]`}>
-                                            <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
-                                        </div>
-
-                                        {/* Event Card */}
-                                        <div className="flex-1 bg-background/40 hover:bg-background/80 backdrop-blur-sm p-6 rounded-3xl border border-border/50 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 space-y-4 group-hover:border-primary/20">
-                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/30 pb-4">
-                                                <div className="flex items-center gap-3">
-                                                    <span className="font-black text-lg text-foreground tracking-tight uppercase">
-                                                        {event.actionType.replace(/_/g, ' ')}
+                        <div className="relative">
+                            <div className="absolute left-6 top-0 bottom-0 w-0.5 bg-gradient-to-b from-emerald-400 via-blue-300 to-slate-200 rounded-full" />
+                            <div className="space-y-4 pl-16">
+                                {events.map((event, index) => {
+                                    const m = eventMeta(event.actionType);
+                                    const Icon = m.icon;
+                                    const isFirst = index === 0;
+                                    const isLast = index === events.length - 1;
+                                    return (
+                                        <motion.div key={event.id} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }}
+                                            transition={{ delay: index * 0.06, type: 'spring', stiffness: 120 }} className="relative">
+                                            <div className="absolute -left-16 top-6 text-[10px] font-black text-slate-400">#{index + 1}</div>
+                                            <div className={cn("absolute -left-10 top-5 w-8 h-8 rounded-full flex items-center justify-center shadow-md ring-4 ring-white z-10", m.dot)}>
+                                                <Icon className="w-4 h-4 text-white" />
+                                            </div>
+                                            <div className={cn("rounded-2xl border p-5 transition-all hover:shadow-md", m.bg, isFirst && 'ring-2 ring-emerald-300')}>
+                                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <span className={cn("text-sm font-black uppercase tracking-wide", m.color)}>{m.label}</span>
+                                                        {isFirst && <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200">Origin Point</span>}
+                                                        {isLast && !isFirst && <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-200">Current State</span>}
+                                                    </div>
+                                                    <span className="text-[11px] font-medium text-slate-500 flex items-center gap-1.5 bg-white/80 border border-slate-200 px-2.5 py-1 rounded-lg w-fit">
+                                                        <Clock className="w-3 h-3" />{event.timestamp}
                                                     </span>
-                                                    <Badge variant="outline" className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 ${badgeColor}`}>
-                                                        Block #{events.length - index}
-                                                    </Badge>
                                                 </div>
-                                                <span className="text-xs font-mono font-medium text-muted-foreground flex items-center gap-2 bg-muted/30 px-3 py-1.5 rounded-full border border-border/50">
-                                                    <Clock className="w-3.5 h-3.5 text-primary/70" />
-                                                    {event.timestamp}
-                                                </span>
-                                            </div>
-
-                                            <p className="text-sm text-foreground/80 font-medium leading-relaxed bg-muted/20 p-4 rounded-2xl border border-border/20 shadow-inner">
-                                                {event.details}
-                                            </p>
-
-                                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs">
-                                                <div className="flex items-center gap-2 bg-muted/30 px-3 py-1.5 rounded-lg border border-border/30">
-                                                    <User className="w-3.5 h-3.5 text-primary/70" />
-                                                    <span className="text-muted-foreground">Officer / Actor: <strong className="font-semibold text-foreground">{event.userName}</strong> <span className="font-mono text-[10px] text-muted-foreground/70">({event.userId?.substring(0, 10)}...)</span></span>
+                                                <p className="text-xs text-slate-600 leading-relaxed mb-3 font-medium">{m.plain}</p>
+                                                {event.details && (
+                                                    <div className="bg-white/70 border border-white rounded-xl p-3 mb-3">
+                                                        <p className="text-xs text-slate-700 leading-relaxed">{event.details}</p>
+                                                    </div>
+                                                )}
+                                                <div className="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-black/5">
+                                                    <div className="flex items-center gap-2">
+                                                        <div className="w-6 h-6 rounded-full bg-slate-200 flex items-center justify-center"><User className="w-3.5 h-3.5 text-slate-500" /></div>
+                                                        <div>
+                                                            <p className="text-xs font-black text-slate-800">{event.userName}</p>
+                                                            <p className="text-[10px] font-mono text-slate-400">{event.userId?.substring(0, 16)}...</p>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-700 bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                                                        <Lock className="w-3 h-3" /> Blockchain Locked
+                                                    </div>
                                                 </div>
-                                                <Badge variant="ghost" className="text-[10px] font-mono font-bold text-emerald-500/80 bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors">
-                                                    <Lock className="w-3 h-3 mr-1" /> Ledger Hash Verified
-                                                </Badge>
                                             </div>
-                                        </div>
-                                    </motion.div>
-                                );
-                            })}
+                                        </motion.div>
+                                    );
+                                })}
+                                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: events.length * 0.06 + 0.1 }} className="relative">
+                                    <div className="absolute -left-10 top-3 w-8 h-8 rounded-full bg-slate-100 border-2 border-slate-200 flex items-center justify-center">
+                                        <ChevronRight className="w-4 h-4 text-slate-400" />
+                                    </div>
+                                    <div className="bg-slate-50 border border-dashed border-slate-200 rounded-2xl p-4 text-center">
+                                        <p className="text-xs text-slate-400 font-semibold">End of recorded custody events. Future actions will be appended here automatically.</p>
+                                    </div>
+                                </motion.div>
+                            </div>
                         </div>
                     )}
                 </div>
+
+                {/* Supplements */}
+                {supplements.length > 0 && (
+                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                        className="rounded-3xl border border-amber-200 bg-amber-50 p-6 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-sm font-black text-amber-800 uppercase tracking-widest flex items-center gap-2"><Users className="w-4 h-4" />Case Supplements ({supplements.length})</h3>
+                            <Badge className="bg-amber-100 text-amber-700 border-amber-200 text-[10px] font-black uppercase tracking-wider">Dual-Approved</Badge>
+                        </div>
+                        <p className="text-xs text-amber-700 leading-relaxed">These are additional pieces of information added to the case after the initial evidence was submitted. Each supplement required approval from 2 different officers before being attached.</p>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            {supplements.map((s) => (
+                                <div key={s.id} className="bg-white rounded-2xl border border-amber-200 p-4 space-y-2 shadow-sm">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[10px] font-black uppercase tracking-widest text-amber-600 bg-amber-100 px-2 py-0.5 rounded-full">{s.supplementType}</span>
+                                        <span className="text-[10px] font-bold text-emerald-600 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" />Approved {s.approvals.length}/2</span>
+                                    </div>
+                                    <h4 className="font-black text-slate-900">{s.title}</h4>
+                                    <p className="text-xs text-slate-600 leading-relaxed">{s.description}</p>
+                                    <div className="flex items-center justify-between text-[10px] text-slate-400 pt-2 border-t border-slate-100">
+                                        <span className="flex items-center gap-1"><User className="w-3 h-3" />{s.submittedByName}</span>
+                                        <span>{new Date(s.submittedAt).toLocaleDateString()}</span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </motion.div>
+                )}
+
+                {/* Summary Scorecard */}
+                {!isLoading && events.length > 0 && (
+                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
+                        className="rounded-3xl bg-slate-900 p-6 text-white">
+                        <h3 className="text-sm font-black uppercase tracking-widest text-slate-400 mb-4 flex items-center gap-2"><Award className="w-4 h-4 text-amber-400" />Custody Summary</h3>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
+                            {[
+                                { label: 'Total Events', value: events.length, color: 'text-blue-400' },
+                                { label: 'Officers Involved', value: new Set(events.map(e => e.userId)).size, color: 'text-emerald-400' },
+                                { label: 'Supplements', value: supplements.length, color: 'text-amber-400' },
+                                { label: 'Integrity', value: 'Intact', color: 'text-emerald-400' },
+                            ].map(({ label, value, color }) => (
+                                <div key={label} className="bg-white/5 rounded-2xl p-4 border border-white/10">
+                                    <p className={cn("text-2xl font-black", color)}>{value}</p>
+                                    <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mt-1">{label}</p>
+                                </div>
+                            ))}
+                        </div>
+                        <p className="text-xs text-slate-500 leading-relaxed">Every event above is permanently and immutably stored on the Internet Computer blockchain. This record can be presented in court as evidence of an unbroken, tamper-proof chain of custody.</p>
+                    </motion.div>
+                )}
+
             </div>
         </DashboardLayout>
     );

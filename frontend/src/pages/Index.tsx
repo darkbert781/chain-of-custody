@@ -28,7 +28,7 @@ class ErrorBoundary extends React.Component<{children: React.ReactNode}, {hasErr
 
 export default function Index() {
   const [introDone, setIntroDone] = useState(false);
-  const { handleInternetIdentityLogin, authStatus } = useAuth();
+  const { handleInternetIdentityLogin, authStatus, setAuthStatus, isLoading } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -229,7 +229,11 @@ export default function Index() {
             className="fixed inset-0 z-[100] flex items-center justify-center bg-white/40 backdrop-blur-xl p-4"
           >
             <div className="relative w-full max-w-[420px] shadow-2xl rounded-3xl overflow-hidden border border-border/20">
-              <LoginCard />
+              <LoginCard
+                authStatus={authStatus}
+                setAuthStatus={setAuthStatus}
+                isLoading={isLoading}
+              />
             </div>
           </motion.div>
         )}

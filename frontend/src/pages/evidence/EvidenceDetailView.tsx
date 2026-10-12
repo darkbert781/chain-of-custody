@@ -138,7 +138,10 @@ export function EvidenceDetailView({
     const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
     const [isTerminalOpen, setIsTerminalOpen] = useState(false);
     const [terminalLines, setTerminalLines] = useState<string[]>([]);
-    const [activeTab, setActiveTab] = useState<'profile' | 'device' | 'origin' | 'photos'>('profile');
+    const [activeTab, setActiveTab] = useState<'profile' | 'device' | 'origin' | 'photos' | 'preview'>('profile');
+    const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+    const [previewLoading, setPreviewLoading] = useState(false);
+    const [previewText, setPreviewText] = useState<string | null>(null);
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -321,11 +324,45 @@ export function EvidenceDetailView({
         ? Object.keys(evidence.dispositionStatus)[0]
         : String(evidence.dispositionStatus || 'Active');
 
+    const handleLoadPreview = async () => {
+        if (previewUrl || previewLoading) return;
+        setPreviewLoading(true);
+        try {
+            const actor = await getEvidenceActor();
+            const totalChunks = Number(evidence.totalChunks || 1);
+            let allBytes = new Uint8Array();
+            for (let i = 0; i < totalChunks; i++) {
+                const chunkOpt = await actor.getEvidenceChunk(evidence.id, BigInt(i)) as any;
+                const chunkVal = Array.isArray(chunkOpt) ? chunkOpt[0] : chunkOpt;
+                if (chunkVal && chunkVal.length > 0) {
+                    const chunk = new Uint8Array(chunkVal);
+                    const merged = new Uint8Array(allBytes.length + chunk.length);
+                    merged.set(allBytes);
+                    merged.set(chunk, allBytes.length);
+                    allBytes = merged;
+                }
+            }
+            const mime = evidence.mimeType || 'application/octet-stream';
+            const blob = new Blob([allBytes], { type: mime });
+            if (mime.startsWith('text/') || mime === 'application/json') {
+                const text = await blob.text();
+                setPreviewText(text);
+            } else {
+                setPreviewUrl(URL.createObjectURL(blob));
+            }
+        } catch (err) {
+            toast.error('Failed to load file preview');
+        } finally {
+            setPreviewLoading(false);
+        }
+    };
+
     const tabs = [
         { key: 'profile' as const, label: 'Profile', icon: FileBox },
         { key: 'device' as const, label: 'Device', icon: Cpu },
         { key: 'origin' as const, label: 'Origin', icon: MapPin },
         { key: 'photos' as const, label: `Photos${crimeScenePhotos.length ? ` (${crimeScenePhotos.length})` : ''}`, icon: Camera },
+        { key: 'preview' as const, label: 'Preview File', icon: Eye },
     ];
 
     return (
@@ -842,6 +879,97 @@ export function EvidenceDetailView({
                                         </div>
                                     </div>
                                 )}
+                            </motion.div>
+                        )}
+
+                        {/* ── TAB: Preview File ── */}
+                        {activeTab === 'preview' && (
+                            <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
+                                {/* Header */}
+                                <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                                    <h3 className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1 flex items-center gap-2">
+                                        <Eye className="w-3.5 h-3.5" /> On-Chain File Preview
+                                    </h3>
+                                    <p className="text-xs text-slate-500 leading-relaxed mb-4">
+                                        Stream the original uploaded file directly from the blockchain canister. The file is reassembled from {String(evidence.totalChunks || 1)} on-chain chunk(s) in your browser — nothing passes through an external server.
+                                    </p>
+                                    {!previewUrl && !previewText && !previewLoading && (
+                                        <Button
+                                            onClick={handleLoadPreview}
+                                            className="rounded-xl bg-blue-500 hover:bg-blue-400 text-white text-xs font-bold h-9 shadow-lg shadow-blue-500/20 border-0"
+                                        >
+                                            <Download className="w-3.5 h-3.5 mr-1.5" />
+                                            Load File from Blockchain
+                                        </Button>
+                                    )}
+                                </div>
+
+                                {/* Loading */}
+                                {previewLoading && (
+                                    <div className="flex flex-col items-center justify-center py-16 gap-4 bg-slate-50 rounded-2xl border border-slate-200">
+                                        <Loader2 className="w-10 h-10 text-blue-500 animate-spin" />
+                                        <div className="text-center">
+                                            <p className="text-sm font-bold text-slate-700">Streaming from blockchain...</p>
+                                            <p className="text-xs text-slate-400 mt-1">Fetching {String(evidence.totalChunks || 1)} chunk(s) · {formatBytes(evidence.fileSize)}</p>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Render based on MIME */}
+                                {!previewLoading && (previewUrl || previewText) && (() => {
+                                    const mime = evidence.mimeType || '';
+                                    if (previewText) return (
+                                        <div className="bg-slate-950 rounded-2xl border border-slate-800 p-5 overflow-auto max-h-[500px]">
+                                            <pre className="text-xs font-mono text-emerald-300 whitespace-pre-wrap leading-relaxed">{previewText}</pre>
+                                        </div>
+                                    );
+                                    if (mime.startsWith('video/')) return (
+                                        <div className="rounded-2xl overflow-hidden border border-slate-200 bg-black shadow-xl">
+                                            <video controls src={previewUrl!} className="w-full max-h-[520px]">
+                                                Your browser does not support video playback.
+                                            </video>
+                                            <div className="flex items-center justify-between px-4 py-2 bg-slate-900">
+                                                <span className="text-[10px] text-slate-400 font-mono font-bold">🔗 Streamed from ICP Canister · {formatBytes(evidence.fileSize)}</span>
+                                                <a href={previewUrl!} download={evidence.id} className="text-[10px] text-blue-400 font-bold hover:text-blue-300 flex items-center gap-1">
+                                                    <Download className="w-3 h-3" /> Download
+                                                </a>
+                                            </div>
+                                        </div>
+                                    );
+                                    if (mime.startsWith('audio/')) return (
+                                        <div className="bg-slate-900 rounded-2xl border border-slate-800 p-6 space-y-4">
+                                            <audio controls src={previewUrl!} className="w-full" />
+                                            <p className="text-[10px] text-slate-400 font-mono text-center">Streamed from ICP Canister · {formatBytes(evidence.fileSize)}</p>
+                                        </div>
+                                    );
+                                    if (mime.startsWith('image/')) return (
+                                        <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-950 shadow-xl">
+                                            <img src={previewUrl!} alt={evidence.id} className="w-full max-h-[520px] object-contain" />
+                                            <div className="flex items-center justify-between px-4 py-2 bg-slate-900">
+                                                <span className="text-[10px] text-slate-400 font-mono font-bold">🔗 Streamed from ICP Canister · {formatBytes(evidence.fileSize)}</span>
+                                                <a href={previewUrl!} download={evidence.id} className="text-[10px] text-blue-400 font-bold hover:text-blue-300 flex items-center gap-1">
+                                                    <Download className="w-3 h-3" /> Download
+                                                </a>
+                                            </div>
+                                        </div>
+                                    );
+                                    if (mime === 'application/pdf') return (
+                                        <div className="rounded-2xl overflow-hidden border border-slate-200 shadow-xl">
+                                            <iframe src={previewUrl!} title="PDF Preview" className="w-full h-[600px]" />
+                                        </div>
+                                    );
+                                    // Fallback
+                                    return (
+                                        <div className="flex flex-col items-center justify-center py-16 gap-4 bg-slate-50 rounded-2xl border border-slate-200 text-center">
+                                            <Database className="w-10 h-10 text-slate-300" />
+                                            <p className="text-sm font-bold text-slate-600">Preview not available for <code className="font-mono text-xs bg-slate-100 px-1 py-0.5 rounded">{mime}</code></p>
+                                            <a href={previewUrl!} download={evidence.id}
+                                                className="flex items-center gap-2 px-4 py-2 bg-blue-500 text-white rounded-xl text-sm font-bold hover:bg-blue-400 transition-colors shadow-lg">
+                                                <Download className="w-4 h-4" /> Download File ({formatBytes(evidence.fileSize)})
+                                            </a>
+                                        </div>
+                                    );
+                                })()}
                             </motion.div>
                         )}
 

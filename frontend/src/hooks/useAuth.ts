@@ -20,13 +20,19 @@ export const useAuth = () => {
     [],
   );
 
-  const checkUserStatus = useCallback(async (principal: string) => {
+  const checkUserStatus = useCallback(async (principal: string, fromExplicitLogin = false) => {
     try {
       const evidenceActor = await getEvidenceActor();
       const userOpt = await evidenceActor.getCurrentUser() as any;
 
       if (userOpt.length === 0) {
-        setAuthStatus('registering');
+        // Only show the registration form if the user explicitly clicked login.
+        // On a silent page-load check, just go back to idle so the landing page shows normally.
+        if (fromExplicitLogin) {
+          setAuthStatus('registering');
+        } else {
+          setAuthStatus('idle');
+        }
         return;
       }
 
@@ -50,8 +56,7 @@ export const useAuth = () => {
       await logAuditEvent('login_success', principal, 'User session established');
     } catch (error) {
       console.error('Finalizing auth error:', error);
-      setAuthStatus('error');
-      toast.error('Failed to fetch user profile');
+      setAuthStatus('idle');
     }
   }, [login, logAuditEvent]);
 
@@ -63,7 +68,7 @@ export const useAuth = () => {
       const identity = await iiLogin();
       if (identity) {
         const principal = identity.getPrincipal().toString();
-        await checkUserStatus(principal);
+        await checkUserStatus(principal, true); // explicit login — show registration form if new user
       } else {
         throw new Error('Authentication cancelled or failed');
       }
