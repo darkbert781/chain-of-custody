@@ -6,7 +6,8 @@ dist
 dependencies
 .gemini
 *.log
- 
+
 .mops/
 .icp/
 .agents/
+~$*

@@ -1,0 +1,39 @@
+================================================================================
+REPUBLIC OF ZAMBIA - DIGITAL FORENSICS EXAMINATION REPORT
+ANTI-CORRUPTION COMMISSION & ZAMBIA POLICE SERVICE FORENSIC LAB
+================================================================================
+
+CASE NUMBER:         CR-LUS-2026-084
+TARGET INCIDENT:     Suspicious Financial Exfiltration & Server Tampering
+PRIMARY EXAMINER:    Det. Insp. P. Mwape (ZPS Forensic Specialist)
+VERIFYING ANALYST:   Forensic Analyst C. Tembo (ACC Digital Lab)
+EXAMINATION DATE:    12 October 2026
+LEGAL AUTHORITY:     Zambia Cyber Security Act No. 3 of 2025, Sec. 42
+================================================================================
+
+1. SEIZED HARDWARE SPECIFICATIONS:
+   - Device Type:      Laptop Computer (Dell Latitude 7420)
+   - Serial Number:    SN-8842-DL-2024
+   - MAC Address:      48:2A:E3:91:BC:07
+   - Storage Device:   NVMe PCIe SSD 512 GB (Model: Kioxia KXG60Z)
+   - Acquisition Type: Bit-stream Physical Image (Raw DD) via Tableau Write-Blocker
+
+2. ACQUISITION INTEGRITY HASH:
+   - SHA-256 (Image):  d9f8b4e2808018f6731920257367375283471018274719273847291827461928
+   - Verification:     VERIFIED UNCHANGED AT TIME OF IMAGING
+
+3. SALIENT FORENSIC FINDINGS:
+   - At 02:47:19 CAT on 12-OCT-2026, an unauthenticated session logged in as ROOT.
+   - Excel ledger 'CR-LUS-2026-084_Financial_Ledger.xlsx' was modified.
+   - Surveillance camera CAM-04 recorded unauthorized physical ingress into
+     Server Room Rack B7 (matched with CCTV footage 'Server_Room_Incident_CCTV.mp4').
+   - Total suspected illicit transaction diversion: ZMW 2,070,000.00.
+
+4. CHAIN OF CUSTODY TRANSFER INSTRUCTION:
+   Physical custody and raw disk fragments to be transferred directly to Officer
+   Tembo via the ICP Decentralized Chain-of-Custody Canister under strict two-party
+   handshake protocol.
+
+================================================================================
+END OF FORENSIC EXTRACTION REPORT - SIGNED OFF ON-CHAIN
+================================================================================
